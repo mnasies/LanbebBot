@@ -1,0 +1,72 @@
+# Progress Track — Lanbeb Bot
+
+## Stage 1 — Setup + Docs
+
+- [ ] 1.1 Create `.agents/` docs
+- [ ] 1.2 `package.json`, deps, `tsconfig.json`
+- [ ] 1.3 Source directory structure with stub files
+- [ ] 1.4 `.gitignore`, `.env.example`
+- [ ] 1.5 `README.md`
+- [ ] 1.6 Git init, commit, create repo, push
+- [ ] 1.7 Mark Stage 1 complete
+
+## Stage 2 — Bot Boots, DB Init, /start, User Registration
+
+- [ ] 2.1 `config.ts`
+- [ ] 2.2 `core/db.ts`
+- [ ] 2.3 `core/models/user.ts`
+- [ ] 2.4 `bot/index.ts`
+- [ ] 2.5 `bot/handlers/start.ts`
+- [ ] 2.6 Commit and push
+
+## Stage 3 — Create Challenge, Rules, Invite Link
+
+- [ ] 3.1 `bot/session.ts`
+- [ ] 3.2 `core/services/challenge.ts`
+- [ ] 3.3 `bot/handlers/challenge.ts`
+- [ ] 3.4 Invite link generation
+- [ ] 3.5 Handle `/start invite_TOKEN`
+- [ ] 3.6 Commit and push
+
+## Stage 4 — Browse Challenges, Join Flow, Commitment Validation
+
+- [ ] 4.1 `core/models/challenge.ts`
+- [ ] 4.2 Browse public challenges
+- [ ] 4.3 Join request flow
+- [ ] 4.4 Owner approval
+- [ ] 4.5 `core/services/commitment.ts`
+- [ ] 4.6 Commit and push
+
+## Stage 5 — Logging Flow
+
+- [ ] 5.1 `core/models/reading-log.ts`
+- [ ] 5.2 Log reading flow
+- [ ] 5.3 View others' reading
+- [ ] 5.4 Commit and push
+
+## Stage 6 — Balances
+
+- [ ] 6.1 `core/date.ts`
+- [ ] 6.2 `core/services/balance.ts`
+- [ ] 6.3 `bot/handlers/balance.ts`
+- [ ] 6.4 Hand-checkable test scenarios
+- [ ] 6.5 Edit-and-recalculate test
+- [ ] 6.6 Commit and push
+
+## Stage 7 — Hardening
+
+- [ ] 7.1 Input validation
+- [ ] 7.2 Error handling
+- [ ] 7.3 Edge cases
+- [ ] 7.4 DB backup
+- [ ] 7.5 Deploy notes
+- [ ] 7.6 Final doc review
+- [ ] 7.7 Commit and push
+
+---
+
+## Decisions / Notes Log
+
+| Date | Note |
+|------|------|
+| 2026-11-30 | Stage 1 started. Project initialized. |
