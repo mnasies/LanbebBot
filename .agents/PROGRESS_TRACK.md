@@ -1,14 +1,14 @@
 # Progress Track — Lanbeb Bot
 
-## Stage 1 — Setup + Docs
+## Stage 1 — Setup + Docs ✅
 
-- [ ] 1.1 Create `.agents/` docs
-- [ ] 1.2 `package.json`, deps, `tsconfig.json`
-- [ ] 1.3 Source directory structure with stub files
-- [ ] 1.4 `.gitignore`, `.env.example`
-- [ ] 1.5 `README.md`
-- [ ] 1.6 Git init, commit, create repo, push
-- [ ] 1.7 Mark Stage 1 complete
+- [x] 1.1 Create `.agents/` docs
+- [x] 1.2 `package.json`, deps, `tsconfig.json`
+- [x] 1.3 Source directory structure with stub files
+- [x] 1.4 `.gitignore`, `.env.example`
+- [x] 1.5 `README.md`
+- [x] 1.6 Git init, commit, create repo, push
+- [x] 1.7 Mark Stage 1 complete
 
 ## Stage 2 — Bot Boots, DB Init, /start, User Registration
 
@@ -70,3 +70,4 @@
 | Date | Note |
 |------|------|
 | 2026-11-30 | Stage 1 started. Project initialized. |
+| 2026-11-30 | Stage 1 complete. Repo pushed to github.com/mnasies/LanbebBot (private). |
