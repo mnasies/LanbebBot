@@ -3,13 +3,21 @@ import type { CommitmentInput } from '../core/models/commitment';
 import type { ChallengeDetails } from '../core/services/challenge';
 import type { CommitmentValidationResult } from '../core/services/commitment';
 import type {
+  LogReadingResult,
+  MemberReadingDetails,
+} from '../core/services/reading-log';
+import type {
   ChallengeRule,
   Commitment,
   MinBooksParams,
   MinPagesPerDayParams,
   User,
 } from '../core/types';
-import type { ChallengeRuleDraft, CreateChallengeDraft } from './session';
+import type {
+  ChallengeRuleDraft,
+  CreateChallengeDraft,
+  LogReadingDraft,
+} from './session';
 
 export function escapeMarkdown(text: string): string {
   return text.replace(/([_*`\[])/g, '\\$1');
@@ -177,5 +185,79 @@ export function formatOwnerJoinNotification(
     `*Applicant:* ${escapeMarkdown(formatUserLabel(applicant))}\n` +
     `*Commitment (${commitments.length} book(s), ${totalPagesPerDay} pages/day):*\n` +
     `${formatStoredCommitments(commitments)}`
+  );
+}
+
+export function formatLogDraftSummary(challengeName: string, draft: LogReadingDraft): string {
+  const actionLabel =
+    draft.existingPages !== null && draft.existingPages !== undefined
+      ? `Update Reading Log (was ${draft.existingPages} pages)`
+      : `Confirm Reading Log`;
+  const noteText = draft.note ? escapeMarkdown(draft.note) : '_None_';
+
+  return (
+    `📖 *${actionLabel}*\n\n` +
+    `*Challenge:* ${escapeMarkdown(challengeName)}\n` +
+    `*Book:* ${escapeMarkdown(draft.bookTitle ?? '')}\n` +
+    `*Date:* ${draft.logDate ?? ''} (EAT)\n` +
+    `*Pages Read:* ${draft.pagesRead ?? 0}\n` +
+    `*Note:* ${noteText}`
+  );
+}
+
+export function formatLogSavedSummary(
+  challengeName: string,
+  bookTitle: string,
+  logDate: string,
+  pagesRead: number,
+  note: string | null,
+  result: LogReadingResult
+): string {
+  const statusVerb = result.wasUpdate ? 'Updated' : 'Saved';
+  const targetLine = result.targetMet
+    ? `🎯 Daily target met! (${result.totalPagesOnDate}/${result.dailyTarget} pages)`
+    : `📊 Daily progress: ${result.totalPagesOnDate}/${result.dailyTarget} pages (${result.dailyTarget - result.totalPagesOnDate} remaining)`;
+  const noteLine = note ? `\n*Note:* ${escapeMarkdown(note)}` : '';
+
+  return (
+    `✅ *Reading Log ${statusVerb}!*\n\n` +
+    `*Challenge:* ${escapeMarkdown(challengeName)}\n` +
+    `*Book:* ${escapeMarkdown(bookTitle)}\n` +
+    `*Date:* ${logDate} (EAT)\n` +
+    `*Pages Logged:* ${pagesRead}` +
+    `${noteLine}\n\n` +
+    `${targetLine}`
+  );
+}
+
+export function formatMemberReadingDetails(details: MemberReadingDetails): string {
+  const booksSection =
+    details.bookProgress.length > 0
+      ? details.bookProgress
+          .map(
+            (bp, idx) =>
+              `${idx + 1}. *${escapeMarkdown(bp.commitment.book_title)}* — ` +
+              `${bp.totalPagesLogged}/${bp.commitment.total_pages} pages (${bp.percentComplete}%) · ` +
+              `Pace: ${bp.commitment.pages_per_day}/day`
+          )
+          .join('\n')
+      : '• No book commitments yet.';
+
+  const logsSection =
+    details.recentLogs.length > 0
+      ? details.recentLogs
+          .map((item) => {
+            const notePart = item.log.note ? ` — _"${escapeMarkdown(item.log.note)}"_` : '';
+            return `• \`${item.log.log_date}\`: *${item.log.pages_read}p* in ${escapeMarkdown(item.bookTitle)}${notePart}`;
+          })
+          .join('\n')
+      : '• No reading logs yet.';
+
+  return (
+    `👤 *${escapeMarkdown(formatUserLabel(details.user))}*\n` +
+    `📚 *Challenge:* ${escapeMarkdown(details.challenge.name)}\n` +
+    `🎯 *Daily Target:* ${details.dailyTarget} pages/day (Today: ${details.todayPagesLogged} pages)\n\n` +
+    `*Committed Books:*\n${booksSection}\n\n` +
+    `*Recent Reading Logs:*\n${logsSection}`
   );
 }

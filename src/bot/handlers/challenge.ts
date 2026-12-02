@@ -1,6 +1,7 @@
 // Handler: create challenge multi-step flow, challenge viewing, and invite links.
 import type { Bot, NextFunction } from 'grammy';
 import { addDays, isValidDateString, todayEAT } from '../../core/date';
+import { listByMembership as listCommitmentsByMembership } from '../../core/models/commitment';
 import {
   findByChallengeAndUser,
   listByChallenge,
@@ -37,13 +38,7 @@ import {
   visibilityKeyboard,
 } from '../keyboards';
 import { resetSession, type BotContext } from '../session';
-import { ensureUser, parsePositiveInt } from './start';
-
-function parseNonNegativeInt(text: string): number | null {
-  if (!/^\d+$/.test(text.trim())) return null;
-  const val = Number(text.trim());
-  return Number.isSafeInteger(val) && val >= 0 ? val : null;
-}
+import { ensureUser, parseNonNegativeInt, parsePositiveInt } from './start';
 
 async function promptPenaltyStep(ctx: BotContext, useEdit = false): Promise<void> {
   ctx.session.step = 'enter_penalty';
@@ -198,9 +193,18 @@ export async function handleViewChallenge(ctx: BotContext, challengeId: number):
   const pendingCount = isOwner
     ? listByChallenge(challengeId, 'pending').length
     : 0;
+  const membership = findByChallengeAndUser(challengeId, user.id);
+  const needsInitialBooks =
+    membership?.status === 'approved' &&
+    listCommitmentsByMembership(membership.id).length === 0;
   const opts = {
     parse_mode: 'Markdown' as const,
-    reply_markup: challengeDetailKeyboard(challengeId, isOwner, pendingCount),
+    reply_markup: challengeDetailKeyboard(
+      challengeId,
+      isOwner,
+      pendingCount,
+      needsInitialBooks
+    ),
   };
 
   if (ctx.callbackQuery) {

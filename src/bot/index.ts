@@ -2,6 +2,7 @@
 import { Bot, session } from 'grammy';
 import { registerChallengeHandlers } from './handlers/challenge';
 import { registerJoinHandlers } from './handlers/join';
+import { registerLogHandlers } from './handlers/log';
 import { handleCancel, handleMainMenu, handleStart } from './handlers/start';
 import { initialSession, type BotContext } from './session';
 
@@ -27,6 +28,9 @@ export function createBot(token: string): Bot<BotContext> {
 
   // Stage 4: browse challenges, join flow, owner approval
   registerJoinHandlers(bot);
+
+  // Stage 5: log reading and view members' reading
+  registerLogHandlers(bot);
 
   return bot;
 }

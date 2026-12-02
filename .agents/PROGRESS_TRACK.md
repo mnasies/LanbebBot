@@ -37,12 +37,12 @@
 - [x] 4.5 `core/services/commitment.ts`
 - [x] 4.6 Commit and push
 
-## Stage 5 — Logging Flow
+## Stage 5 — Logging Flow ✅
 
-- [ ] 5.1 `core/models/reading-log.ts`
-- [ ] 5.2 Log reading flow
-- [ ] 5.3 View others' reading
-- [ ] 5.4 Commit and push
+- [x] 5.1 `core/models/reading-log.ts`
+- [x] 5.2 Log reading flow
+- [x] 5.3 View others' reading
+- [x] 5.4 Commit and push
 
 ## Stage 6 — Balances
 
@@ -74,3 +74,4 @@
 | 2026-11-30 | Stage 2 complete: config, DB init & tables, user model, bot startup, /start handler & menus. |
 | 2026-12-02 | Committed pending Stage 2 work (`3446049`). Stage 3 complete: typed session, challenge/rules/invite service, create-challenge flow, My Challenges view, and `/start invite_TOKEN` handling. |
 | 2026-12-02 | Stage 4 complete: challenge/membership/commitment models, commitment rule validation service, paginated public browse, multi-book join request flow, and owner approve/reject notifications. |
+| 2026-12-02 | Stage 5 complete: reading-log upsert model, reading-log & member progress service, multi-step log/edit reading flow, initial owner book setup, and member reading viewer. |

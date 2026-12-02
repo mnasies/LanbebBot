@@ -26,16 +26,33 @@ export interface CurrentBookDraft {
 export interface JoinChallengeDraft {
   challengeId?: number;
   inviteToken?: string;
+  mode?: 'join_request' | 'initial_setup';
   commitments?: CommitmentInput[];
   currentBook?: CurrentBookDraft;
 }
 
-export type SessionFlow = 'create_challenge' | 'join_invite' | 'join_challenge' | null;
+export interface LogReadingDraft {
+  challengeId?: number;
+  membershipId?: number;
+  commitmentId?: number;
+  bookTitle?: string;
+  logDate?: string;
+  pagesRead?: number;
+  note?: string | null;
+  existingPages?: number | null;
+}
+
+export type SessionFlow =
+  | 'create_challenge'
+  | 'join_invite'
+  | 'join_challenge'
+  | 'log_reading'
+  | null;
 
 export interface SessionData {
   flow: SessionFlow;
   step: string | null;
-  draft: CreateChallengeDraft & JoinChallengeDraft & Record<string, unknown>;
+  draft: CreateChallengeDraft & JoinChallengeDraft & LogReadingDraft & Record<string, unknown>;
 }
 
 export function initialSession(): SessionData {

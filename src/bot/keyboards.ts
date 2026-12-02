@@ -1,6 +1,7 @@
 // Inline keyboard builders for bot menus.
 import { InlineKeyboard } from 'grammy';
-import type { Challenge } from '../core/types';
+import type { ChallengeMembershipItem, MemberProgressSummary } from '../core/services/reading-log';
+import type { Challenge, Commitment } from '../core/types';
 import type { ChallengeRuleDraft } from './session';
 
 export function mainMenuKeyboard(): InlineKeyboard {
@@ -93,6 +94,7 @@ export function confirmCreateKeyboard(): InlineKeyboard {
 export function challengeCreatedKeyboard(challengeId: number): InlineKeyboard {
   return new InlineKeyboard()
     .text('🔗 Get Invite Link', `challenge_invite:${challengeId}`)
+    .text('➕ Set Up My Books', `join_setup_books:${challengeId}`)
     .row()
     .text('📚 My Challenges', 'menu_my_challenges')
     .text('🔙 Back to Menu', 'menu_main');
@@ -111,9 +113,16 @@ export function myChallengesKeyboard(challenges: Challenge[]): InlineKeyboard {
 export function challengeDetailKeyboard(
   challengeId: number,
   isOwner: boolean,
-  pendingCount = 0
+  pendingCount = 0,
+  needsInitialBooks = false
 ): InlineKeyboard {
   const kb = new InlineKeyboard();
+  if (needsInitialBooks) {
+    kb.text('➕ Set Up My Books', `join_setup_books:${challengeId}`).row();
+  } else {
+    kb.text('📖 Log Reading', `log_ch:${challengeId}`).row();
+  }
+  kb.text('👥 Members & Reading', `members_list:${challengeId}`).row();
   if (isOwner) {
     kb.text('🔗 Generate Invite Link', `challenge_invite:${challengeId}`).row();
     if (pendingCount > 0) {
@@ -167,15 +176,16 @@ export function skipAuthorKeyboard(): InlineKeyboard {
     .text('❌ Cancel', 'flow_cancel');
 }
 
-export function reviewCommitmentsKeyboard(count: number): InlineKeyboard {
+export function reviewCommitmentsKeyboard(count: number, isSetup = false): InlineKeyboard {
   const kb = new InlineKeyboard()
     .text('➕ Add Another Book', 'join_add_book')
     .row();
   if (count > 0) {
     kb.text('🗑 Remove Last Book', 'join_remove_last').row();
   }
+  const submitLabel = isSetup ? '✅ Save Books' : '📨 Submit Join Request';
   return kb
-    .text('📨 Submit Join Request', 'join_submit')
+    .text(submitLabel, 'join_submit')
     .text('❌ Cancel', 'flow_cancel');
 }
 
@@ -183,4 +193,85 @@ export function ownerReviewKeyboard(membershipId: number): InlineKeyboard {
   return new InlineKeyboard()
     .text('✅ Approve', `join_approve:${membershipId}`)
     .text('❌ Reject', `join_reject:${membershipId}`);
+}
+
+export function logSelectChallengeKeyboard(items: ChallengeMembershipItem[]): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  for (const item of items) {
+    kb.text(`📚 ${item.challenge.name}`, `log_ch:${item.challenge.id}`).row();
+  }
+  return kb.text('🔙 Back to Menu', 'menu_main');
+}
+
+export function logNoCommitmentsKeyboard(challengeId: number): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('➕ Set Up My Books', `join_setup_books:${challengeId}`)
+    .row()
+    .text('🔙 Back to Menu', 'menu_main');
+}
+
+export function logSelectBookKeyboard(commitments: Commitment[]): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  for (const c of commitments) {
+    kb.text(`📖 ${c.book_title} (${c.pages_per_day}/day)`, `log_book:${c.id}`).row();
+  }
+  return kb.text('❌ Cancel', 'flow_cancel');
+}
+
+export function logSelectDateKeyboard(
+  today: string,
+  yesterday: string,
+  twoDaysAgo: string
+): InlineKeyboard {
+  return new InlineKeyboard()
+    .text(`📅 Today (${today})`, `log_date:${today}`)
+    .row()
+    .text(`📅 Yesterday (${yesterday})`, `log_date:${yesterday}`)
+    .row()
+    .text(`📅 2 Days Ago (${twoDaysAgo})`, `log_date:${twoDaysAgo}`)
+    .row()
+    .text('❌ Cancel', 'flow_cancel');
+}
+
+export function logSkipNoteKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('⏭ Skip Note', 'log_skip_note')
+    .text('❌ Cancel', 'flow_cancel');
+}
+
+export function logConfirmKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('✅ Save Log', 'log_confirm')
+    .text('❌ Cancel', 'flow_cancel');
+}
+
+export function logDoneKeyboard(challengeId: number): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('📖 Log Again', `log_ch:${challengeId}`)
+    .text('👥 View Members', `members_list:${challengeId}`)
+    .row()
+    .text('🔙 Back to Menu', 'menu_main');
+}
+
+export function challengeMembersKeyboard(
+  challengeId: number,
+  members: MemberProgressSummary[]
+): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  for (const m of members) {
+    const label = m.user.username ? `${m.user.first_name} (@${m.user.username})` : m.user.first_name;
+    kb.text(
+      `👤 ${label} — Today ${m.todayPagesLogged}/${m.dailyTarget}p`,
+      `member_reading:${challengeId}:${m.membership.id}`
+    ).row();
+  }
+  return kb
+    .text('🔙 Back to Challenge', `challenge_view:${challengeId}`)
+    .text('🔙 Main Menu', 'menu_main');
+}
+
+export function memberReadingKeyboard(challengeId: number): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('👥 Back to Members', `members_list:${challengeId}`)
+    .text('🔙 Main Menu', 'menu_main');
 }

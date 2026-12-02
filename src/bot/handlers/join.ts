@@ -10,6 +10,7 @@ import {
   submitJoinRequest,
   validateCommitments,
 } from '../../core/services/commitment';
+import { setInitialCommitmentsForApprovedMember } from '../../core/services/reading-log';
 import {
   escapeMarkdown,
   formatChallengeSummary,
@@ -157,6 +158,7 @@ async function showCommitmentsReview(ctx: BotContext, useEdit = false): Promise<
   const challenge = challengeId ? getChallengeById(challengeId) : null;
   const rules = challengeId ? getChallengeRules(challengeId) : [];
   const commitments = ctx.session.draft.commitments ?? [];
+  const isSetup = ctx.session.draft.mode === 'initial_setup';
   const validation = validateCommitments(rules, commitments);
 
   const text = formatCommitmentsReview(
@@ -166,7 +168,7 @@ async function showCommitmentsReview(ctx: BotContext, useEdit = false): Promise<
   );
   const opts = {
     parse_mode: 'Markdown' as const,
-    reply_markup: reviewCommitmentsKeyboard(commitments.length),
+    reply_markup: reviewCommitmentsKeyboard(commitments.length, isSetup),
   };
 
   if (useEdit && ctx.callbackQuery) {
@@ -207,6 +209,34 @@ async function startJoinFlow(ctx: BotContext, challengeId: number): Promise<void
   ctx.session.draft = {
     challengeId,
     inviteToken,
+    mode: 'join_request',
+    commitments: [],
+    currentBook: {},
+  };
+
+  await ctx.answerCallbackQuery();
+  await promptBookTitle(ctx, true);
+}
+
+async function startInitialBooksSetup(ctx: BotContext, challengeId: number): Promise<void> {
+  const user = ensureUser(ctx);
+  if (!user) return;
+
+  const membership = findByChallengeAndUser(challengeId, user.id);
+  if (!membership || membership.status !== 'approved') {
+    await ctx.answerCallbackQuery('You must be an approved member first.');
+    return;
+  }
+  if (listByMembership(membership.id).length > 0) {
+    await ctx.answerCallbackQuery('Your books are already set up.');
+    return;
+  }
+
+  resetSession(ctx.session);
+  ctx.session.flow = 'join_challenge';
+  ctx.session.draft = {
+    challengeId,
+    mode: 'initial_setup',
     commitments: [],
     currentBook: {},
   };
@@ -226,6 +256,33 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
 
   const challengeId = ctx.session.draft.challengeId;
   const commitments = ctx.session.draft.commitments ?? [];
+  const isSetup = ctx.session.draft.mode === 'initial_setup';
+
+  if (isSetup) {
+    const setupRes = setInitialCommitmentsForApprovedMember(challengeId, user.id, commitments);
+    if (!setupRes.ok) {
+      await ctx.answerCallbackQuery('Commitment does not meet rules.');
+      const reasonsText = setupRes.reasons.map((r) => `• ${escapeMarkdown(r)}`).join('\n');
+      await ctx.reply(
+        `❌ *Cannot save books:*\n${reasonsText}\n\nPlease add or adjust your books below:`,
+        {
+          parse_mode: 'Markdown',
+          reply_markup: reviewCommitmentsKeyboard(commitments.length, true),
+        }
+      );
+      return;
+    }
+
+    const challenge = getChallengeById(challengeId);
+    resetSession(ctx.session);
+    await ctx.answerCallbackQuery('Books saved!');
+    await ctx.editMessageText(
+      `✅ *Books Saved!*\n\nYour commitment for *${escapeMarkdown(challenge?.name ?? 'Challenge')}* is ready. Use *Log Reading* from the main menu whenever you read!`,
+      { parse_mode: 'Markdown', reply_markup: backToMenuKeyboard() }
+    );
+    return;
+  }
+
   const inviteToken =
     typeof ctx.session.draft.inviteToken === 'string'
       ? ctx.session.draft.inviteToken
@@ -239,7 +296,7 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
       `❌ *Cannot submit join request:*\n${reasonsText}\n\nPlease add or adjust your books below:`,
       {
         parse_mode: 'Markdown',
-        reply_markup: reviewCommitmentsKeyboard(commitments.length),
+        reply_markup: reviewCommitmentsKeyboard(commitments.length, false),
       }
     );
     return;
@@ -446,6 +503,10 @@ export function registerJoinHandlers(bot: Bot<BotContext>): void {
 
   bot.callbackQuery(/^join_start:(\d+)$/, async (ctx) => {
     await startJoinFlow(ctx, Number(ctx.match[1]));
+  });
+
+  bot.callbackQuery(/^join_setup_books:(\d+)$/, async (ctx) => {
+    await startInitialBooksSetup(ctx, Number(ctx.match[1]));
   });
 
   bot.callbackQuery('join_skip_author', async (ctx) => {

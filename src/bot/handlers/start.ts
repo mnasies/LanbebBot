@@ -25,6 +25,12 @@ export function parsePositiveInt(text: string): number | null {
   return Number.isSafeInteger(val) && val > 0 ? val : null;
 }
 
+export function parseNonNegativeInt(text: string): number | null {
+  if (!/^\d+$/.test(text.trim())) return null;
+  const val = Number(text.trim());
+  return Number.isSafeInteger(val) && val >= 0 ? val : null;
+}
+
 export async function handleStart(ctx: BotContext): Promise<void> {
   const from = ctx.from;
   if (!from) return;
