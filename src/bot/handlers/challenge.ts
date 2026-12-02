@@ -1,7 +1,10 @@
 // Handler: create challenge multi-step flow, challenge viewing, and invite links.
 import type { Bot, NextFunction } from 'grammy';
 import { addDays, isValidDateString, todayEAT } from '../../core/date';
-import { createOrUpdate, findByTelegramId } from '../../core/models/user';
+import {
+  findByChallengeAndUser,
+  listByChallenge,
+} from '../../core/models/membership';
 import {
   addRules,
   createChallenge,
@@ -11,7 +14,7 @@ import {
   lookupInviteToken,
   type RuleInput,
 } from '../../core/services/challenge';
-import type { ChallengeVisibility, User } from '../../core/types';
+import type { ChallengeVisibility } from '../../core/types';
 import {
   escapeMarkdown,
   formatChallengeDraftSummary,
@@ -26,6 +29,7 @@ import {
   challengeDetailKeyboard,
   confirmCreateKeyboard,
   graceKeyboard,
+  joinChallengeDetailKeyboard,
   myChallengesKeyboard,
   penaltyKeyboard,
   rulesKeyboard,
@@ -33,25 +37,7 @@ import {
   visibilityKeyboard,
 } from '../keyboards';
 import { resetSession, type BotContext } from '../session';
-
-function ensureUser(ctx: BotContext): User | null {
-  if (!ctx.from) return null;
-  return (
-    findByTelegramId(ctx.from.id) ??
-    createOrUpdate({
-      telegram_id: ctx.from.id,
-      first_name: ctx.from.first_name,
-      last_name: ctx.from.last_name ?? null,
-      username: ctx.from.username ?? null,
-    })
-  );
-}
-
-function parsePositiveInt(text: string): number | null {
-  if (!/^\d+$/.test(text.trim())) return null;
-  const val = Number(text.trim());
-  return Number.isSafeInteger(val) && val > 0 ? val : null;
-}
+import { ensureUser, parsePositiveInt } from './start';
 
 function parseNonNegativeInt(text: string): number | null {
   if (!/^\d+$/.test(text.trim())) return null;
@@ -179,8 +165,8 @@ export async function handleMyChallenges(ctx: BotContext): Promise<void> {
   const challenges = listChallengesForUser(user.id);
   const text =
     challenges.length > 0
-      ? `📚 *My Challenges*\n\nSelect a challenge to view details or get an invite link:`
-      : `📚 *My Challenges*\n\nYou are not in any challenges yet. Create one or join via an invite link!`;
+      ? `📚 *My Challenges*\n\nSelect a challenge to view details or manage invites:`
+      : `📚 *My Challenges*\n\nYou are not in any challenges yet. Create one or browse public challenges!`;
 
   const opts = {
     parse_mode: 'Markdown' as const,
@@ -209,9 +195,12 @@ export async function handleViewChallenge(ctx: BotContext, challengeId: number):
   }
 
   const isOwner = details.challenge.owner_id === user.id;
+  const pendingCount = isOwner
+    ? listByChallenge(challengeId, 'pending').length
+    : 0;
   const opts = {
     parse_mode: 'Markdown' as const,
-    reply_markup: challengeDetailKeyboard(challengeId, isOwner),
+    reply_markup: challengeDetailKeyboard(challengeId, isOwner, pendingCount),
   };
 
   if (ctx.callbackQuery) {
@@ -281,13 +270,27 @@ export async function handleInviteStart(ctx: BotContext, token: string): Promise
     return;
   }
 
+  const user = ensureUser(ctx);
   const { details } = result;
-  const header = `📩 *You've been invited to join a reading challenge!*\n\n`;
-  const footer = `\n\n_Join requests will be enabled in the next update._`;
+  const existingMembership = user
+    ? findByChallengeAndUser(details.challenge.id, user.id)
+    : null;
 
-  await ctx.reply(header + formatChallengeSummary(details) + footer, {
+  let statusNote = '';
+  let canRequestJoin = true;
+  if (existingMembership?.status === 'approved') {
+    statusNote = `\n\n✅ _You are already an approved member of this challenge._`;
+    canRequestJoin = false;
+  } else if (existingMembership?.status === 'pending') {
+    statusNote = `\n\n⏳ _Your join request is pending owner approval._`;
+    canRequestJoin = false;
+  }
+
+  const header = `📩 *You've been invited to join a reading challenge!*\n\n`;
+
+  await ctx.reply(header + formatChallengeSummary(details) + statusNote, {
     parse_mode: 'Markdown',
-    reply_markup: backToMenuKeyboard(),
+    reply_markup: joinChallengeDetailKeyboard(details.challenge.id, canRequestJoin, false),
   });
 }
 
@@ -355,12 +358,7 @@ async function handleCreateText(ctx: BotContext, next: NextFunction): Promise<vo
   }
 
   const text = ctx.message?.text?.trim();
-  if (!text) {
-    await next();
-    return;
-  }
-
-  if (text.startsWith('/')) {
+  if (!text || text.startsWith('/')) {
     await next();
     return;
   }

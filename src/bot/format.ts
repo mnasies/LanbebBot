@@ -1,6 +1,14 @@
 // Message text formatters for bot responses.
+import type { CommitmentInput } from '../core/models/commitment';
 import type { ChallengeDetails } from '../core/services/challenge';
-import type { ChallengeRule, MinBooksParams, MinPagesPerDayParams } from '../core/types';
+import type { CommitmentValidationResult } from '../core/services/commitment';
+import type {
+  ChallengeRule,
+  Commitment,
+  MinBooksParams,
+  MinPagesPerDayParams,
+  User,
+} from '../core/types';
 import type { ChallengeRuleDraft, CreateChallengeDraft } from './session';
 
 export function escapeMarkdown(text: string): string {
@@ -9,6 +17,12 @@ export function escapeMarkdown(text: string): string {
 
 export function formatBirr(amount: number): string {
   return `${amount} ETB`;
+}
+
+export function formatUserLabel(user: User | null): string {
+  if (!user) return 'Unknown';
+  const name = user.last_name ? `${user.first_name} ${user.last_name}` : user.first_name;
+  return user.username ? `${name} (@${user.username})` : name;
 }
 
 export function welcomeText(name: string): string {
@@ -108,5 +122,60 @@ export function formatInviteMessage(challengeName: string, inviteUrl: string): s
     `🔗 *Invite Link for ${escapeMarkdown(challengeName)}*\n\n` +
     `Share this link with friends so they can inspect and join the challenge:\n` +
     `\`${inviteUrl}\``
+  );
+}
+
+export function formatCommitmentInputs(items: CommitmentInput[]): string {
+  if (items.length === 0) return '• No books added yet.';
+
+  return items
+    .map((item, idx) => {
+      const authorPart = item.bookAuthor ? ` by ${escapeMarkdown(item.bookAuthor)}` : '';
+      return `${idx + 1}. *${escapeMarkdown(item.bookTitle)}*${authorPart} — ${item.totalPages} pages (${item.pagesPerDay} pages/day)`;
+    })
+    .join('\n');
+}
+
+export function formatStoredCommitments(items: Commitment[]): string {
+  return formatCommitmentInputs(
+    items.map((c) => ({
+      bookTitle: c.book_title,
+      bookAuthor: c.book_author,
+      totalPages: c.total_pages,
+      pagesPerDay: c.pages_per_day,
+      targetEndDate: c.target_end_date,
+    }))
+  );
+}
+
+export function formatCommitmentsReview(
+  challengeName: string,
+  items: CommitmentInput[],
+  validation: CommitmentValidationResult
+): string {
+  const statusLine = validation.valid
+    ? '✅ *Meets all challenge rules!*'
+    : `⚠️ *Does not yet meet rules:*\n${validation.reasons.map((r) => `• ${escapeMarkdown(r)}`).join('\n')}`;
+
+  return (
+    `📋 *Your Commitment for ${escapeMarkdown(challengeName)}*\n\n` +
+    `${formatCommitmentInputs(items)}\n\n` +
+    `*Total:* ${validation.totalBooks} book(s), *${validation.totalPagesPerDay} pages/day*\n\n` +
+    `${statusLine}`
+  );
+}
+
+export function formatOwnerJoinNotification(
+  challengeName: string,
+  applicant: User | null,
+  commitments: Commitment[]
+): string {
+  const totalPagesPerDay = commitments.reduce((sum, c) => sum + c.pages_per_day, 0);
+  return (
+    `🔔 *New Join Request*\n\n` +
+    `*Challenge:* ${escapeMarkdown(challengeName)}\n` +
+    `*Applicant:* ${escapeMarkdown(formatUserLabel(applicant))}\n` +
+    `*Commitment (${commitments.length} book(s), ${totalPagesPerDay} pages/day):*\n` +
+    `${formatStoredCommitments(commitments)}`
   );
 }

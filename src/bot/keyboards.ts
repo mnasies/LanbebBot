@@ -108,12 +108,79 @@ export function myChallengesKeyboard(challenges: Challenge[]): InlineKeyboard {
     .text('🔙 Back to Menu', 'menu_main');
 }
 
-export function challengeDetailKeyboard(challengeId: number, isOwner: boolean): InlineKeyboard {
+export function challengeDetailKeyboard(
+  challengeId: number,
+  isOwner: boolean,
+  pendingCount = 0
+): InlineKeyboard {
   const kb = new InlineKeyboard();
   if (isOwner) {
     kb.text('🔗 Generate Invite Link', `challenge_invite:${challengeId}`).row();
+    if (pendingCount > 0) {
+      kb.text(`🔔 Pending Requests (${pendingCount})`, `join_pending_list:${challengeId}`).row();
+    }
   }
   return kb
     .text('📚 My Challenges', 'menu_my_challenges')
     .text('🔙 Main Menu', 'menu_main');
+}
+
+export function browseChallengesKeyboard(
+  challenges: Challenge[],
+  page: number,
+  totalPages: number
+): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  for (const ch of challenges) {
+    kb.text(`📚 ${ch.name} (${ch.penalty_birr} ETB)`, `join_view:${ch.id}`).row();
+  }
+  if (totalPages > 1) {
+    if (page > 0) {
+      kb.text('⬅️ Prev', `browse_page:${page - 1}`);
+    }
+    if (page + 1 < totalPages) {
+      kb.text('Next ➡️', `browse_page:${page + 1}`);
+    }
+    kb.row();
+  }
+  return kb.text('🔙 Back to Menu', 'menu_main');
+}
+
+export function joinChallengeDetailKeyboard(
+  challengeId: number,
+  canRequestJoin: boolean,
+  backToBrowse = true
+): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  if (canRequestJoin) {
+    kb.text('🙋 Request to Join', `join_start:${challengeId}`).row();
+  }
+  if (backToBrowse) {
+    kb.text('🔍 Back to Browse', 'menu_browse_challenges');
+  }
+  return kb.text('🔙 Main Menu', 'menu_main');
+}
+
+export function skipAuthorKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('⏭ Skip Author', 'join_skip_author')
+    .text('❌ Cancel', 'flow_cancel');
+}
+
+export function reviewCommitmentsKeyboard(count: number): InlineKeyboard {
+  const kb = new InlineKeyboard()
+    .text('➕ Add Another Book', 'join_add_book')
+    .row();
+  if (count > 0) {
+    kb.text('🗑 Remove Last Book', 'join_remove_last').row();
+  }
+  return kb
+    .text('📨 Submit Join Request', 'join_submit')
+    .text('❌ Cancel', 'flow_cancel');
+}
+
+export function ownerReviewKeyboard(membershipId: number): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('✅ Approve', `join_approve:${membershipId}`)
+    .text('❌ Reject', `join_reject:${membershipId}`);
 }

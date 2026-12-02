@@ -1,1 +1,502 @@
-// Handler: browse and join challenge flow.
+// Handler: browse public challenges, join commitment flow, and owner approval.
+import type { Bot, NextFunction } from 'grammy';
+import { countPublic, getById as getChallengeById, listPublic } from '../../core/models/challenge';
+import { listByMembership, type CommitmentInput } from '../../core/models/commitment';
+import { findByChallengeAndUser, listByChallenge } from '../../core/models/membership';
+import { findById as findUserById } from '../../core/models/user';
+import { getChallengeDetails, getChallengeRules } from '../../core/services/challenge';
+import {
+  reviewJoinRequest,
+  submitJoinRequest,
+  validateCommitments,
+} from '../../core/services/commitment';
+import {
+  escapeMarkdown,
+  formatChallengeSummary,
+  formatCommitmentsReview,
+  formatOwnerJoinNotification,
+  formatRulesList,
+} from '../format';
+import {
+  backToMenuKeyboard,
+  browseChallengesKeyboard,
+  cancelKeyboard,
+  joinChallengeDetailKeyboard,
+  ownerReviewKeyboard,
+  reviewCommitmentsKeyboard,
+  skipAuthorKeyboard,
+} from '../keyboards';
+import { resetSession, type BotContext } from '../session';
+import { ensureUser, parsePositiveInt } from './start';
+
+const PAGE_SIZE = 5;
+
+async function showBrowsePage(ctx: BotContext, page: number, useEdit: boolean): Promise<void> {
+  const total = countPublic();
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const challenges = listPublic(PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const text =
+    challenges.length > 0
+      ? `🔍 *Public Challenges* (Page ${safePage + 1}/${totalPages})\n\nSelect a challenge to view details and request to join:`
+      : `🔍 *Public Challenges*\n\nNo public active challenges yet. Create one or join via an invite link!`;
+
+  const opts = {
+    parse_mode: 'Markdown' as const,
+    reply_markup: browseChallengesKeyboard(challenges, safePage, totalPages),
+  };
+
+  if (useEdit && ctx.callbackQuery) {
+    await ctx.editMessageText(text, opts);
+  } else {
+    await ctx.reply(text, opts);
+  }
+}
+
+async function showJoinChallengeDetail(ctx: BotContext, challengeId: number): Promise<void> {
+  if (ctx.callbackQuery) {
+    await ctx.answerCallbackQuery();
+  }
+
+  const user = ensureUser(ctx);
+  if (!user) return;
+
+  const details = getChallengeDetails(challengeId);
+  if (!details) {
+    await ctx.reply('Challenge not found.', { reply_markup: backToMenuKeyboard() });
+    return;
+  }
+
+  const membership = findByChallengeAndUser(challengeId, user.id);
+  let statusNote = '';
+  let canRequestJoin = details.challenge.status === 'active';
+
+  if (membership?.status === 'approved') {
+    statusNote = `\n\n✅ _You are already an approved member of this challenge._`;
+    canRequestJoin = false;
+  } else if (membership?.status === 'pending') {
+    statusNote = `\n\n⏳ _Your join request is pending owner approval._`;
+    canRequestJoin = false;
+  } else if (details.challenge.status !== 'active') {
+    statusNote = `\n\n🚫 _This challenge is ${details.challenge.status}._`;
+    canRequestJoin = false;
+  }
+
+  const opts = {
+    parse_mode: 'Markdown' as const,
+    reply_markup: joinChallengeDetailKeyboard(challengeId, canRequestJoin, true),
+  };
+
+  if (ctx.callbackQuery) {
+    await ctx.editMessageText(formatChallengeSummary(details) + statusNote, opts);
+  } else {
+    await ctx.reply(formatChallengeSummary(details) + statusNote, opts);
+  }
+}
+
+async function promptBookTitle(ctx: BotContext, useEdit = false): Promise<void> {
+  const count = ctx.session.draft.commitments?.length ?? 0;
+  ctx.session.step = 'enter_book_title';
+  ctx.session.draft.currentBook = {};
+
+  const challengeId = ctx.session.draft.challengeId;
+  const rules = challengeId ? getChallengeRules(challengeId) : [];
+  const rulesHeader =
+    count === 0 && rules.length > 0
+      ? `*Challenge Rules:*\n${formatRulesList(rules)}\n\n`
+      : '';
+
+  const text =
+    `📖 *Book #${count + 1} — Title*\n\n` +
+    rulesHeader +
+    `Enter the title of the book you want to commit to:`;
+
+  const opts = { parse_mode: 'Markdown' as const, reply_markup: cancelKeyboard() };
+  if (useEdit && ctx.callbackQuery) {
+    await ctx.editMessageText(text, opts);
+  } else {
+    await ctx.reply(text, opts);
+  }
+}
+
+async function promptBookAuthor(ctx: BotContext): Promise<void> {
+  ctx.session.step = 'enter_book_author';
+  const title = ctx.session.draft.currentBook?.bookTitle ?? 'this book';
+  await ctx.reply(
+    `✍️ *Author (Optional)*\n\nWho wrote *${escapeMarkdown(title)}*? Type the author's name or tap *Skip Author*:`,
+    { parse_mode: 'Markdown', reply_markup: skipAuthorKeyboard() }
+  );
+}
+
+async function promptTotalPages(ctx: BotContext, useEdit = false): Promise<void> {
+  ctx.session.step = 'enter_total_pages';
+  const title = ctx.session.draft.currentBook?.bookTitle ?? 'this book';
+  const text = `📄 *Total Pages*\n\nHow many total pages does *${escapeMarkdown(title)}* have?`;
+  const opts = { parse_mode: 'Markdown' as const, reply_markup: cancelKeyboard() };
+
+  if (useEdit && ctx.callbackQuery) {
+    await ctx.editMessageText(text, opts);
+  } else {
+    await ctx.reply(text, opts);
+  }
+}
+
+async function promptPagesPerDay(ctx: BotContext): Promise<void> {
+  ctx.session.step = 'enter_pages_per_day';
+  const title = ctx.session.draft.currentBook?.bookTitle ?? 'this book';
+  await ctx.reply(
+    `🎯 *Daily Pace (Pages/Day)*\n\nHow many pages per day will you commit to read for *${escapeMarkdown(title)}*?`,
+    { parse_mode: 'Markdown', reply_markup: cancelKeyboard() }
+  );
+}
+
+async function showCommitmentsReview(ctx: BotContext, useEdit = false): Promise<void> {
+  ctx.session.step = 'review_commitments';
+  const challengeId = ctx.session.draft.challengeId;
+  const challenge = challengeId ? getChallengeById(challengeId) : null;
+  const rules = challengeId ? getChallengeRules(challengeId) : [];
+  const commitments = ctx.session.draft.commitments ?? [];
+  const validation = validateCommitments(rules, commitments);
+
+  const text = formatCommitmentsReview(
+    challenge?.name ?? 'Challenge',
+    commitments,
+    validation
+  );
+  const opts = {
+    parse_mode: 'Markdown' as const,
+    reply_markup: reviewCommitmentsKeyboard(commitments.length),
+  };
+
+  if (useEdit && ctx.callbackQuery) {
+    await ctx.editMessageText(text, opts);
+  } else {
+    await ctx.reply(text, opts);
+  }
+}
+
+async function startJoinFlow(ctx: BotContext, challengeId: number): Promise<void> {
+  const user = ensureUser(ctx);
+  if (!user) return;
+
+  const challenge = getChallengeById(challengeId);
+  if (!challenge || challenge.status !== 'active') {
+    await ctx.answerCallbackQuery('Challenge is not available to join.');
+    return;
+  }
+
+  const existing = findByChallengeAndUser(challengeId, user.id);
+  if (existing?.status === 'approved') {
+    await ctx.answerCallbackQuery('You are already a member!');
+    return;
+  }
+  if (existing?.status === 'pending') {
+    await ctx.answerCallbackQuery('Your join request is already pending.');
+    return;
+  }
+
+  // Preserve invite token if user came from /start invite_TOKEN
+  const inviteToken =
+    typeof ctx.session.draft.inviteToken === 'string'
+      ? ctx.session.draft.inviteToken
+      : undefined;
+
+  resetSession(ctx.session);
+  ctx.session.flow = 'join_challenge';
+  ctx.session.draft = {
+    challengeId,
+    inviteToken,
+    commitments: [],
+    currentBook: {},
+  };
+
+  await ctx.answerCallbackQuery();
+  await promptBookTitle(ctx, true);
+}
+
+async function handleJoinSubmit(ctx: BotContext): Promise<void> {
+  const user = ensureUser(ctx);
+  if (!user) return;
+
+  if (ctx.session.flow !== 'join_challenge' || !ctx.session.draft.challengeId) {
+    await ctx.answerCallbackQuery('Session expired. Please start again.');
+    return;
+  }
+
+  const challengeId = ctx.session.draft.challengeId;
+  const commitments = ctx.session.draft.commitments ?? [];
+  const inviteToken =
+    typeof ctx.session.draft.inviteToken === 'string'
+      ? ctx.session.draft.inviteToken
+      : undefined;
+
+  const result = submitJoinRequest(challengeId, user.id, commitments, inviteToken);
+  if (!result.ok) {
+    await ctx.answerCallbackQuery('Commitment does not meet rules.');
+    const reasonsText = result.reasons.map((r) => `• ${escapeMarkdown(r)}`).join('\n');
+    await ctx.reply(
+      `❌ *Cannot submit join request:*\n${reasonsText}\n\nPlease add or adjust your books below:`,
+      {
+        parse_mode: 'Markdown',
+        reply_markup: reviewCommitmentsKeyboard(commitments.length),
+      }
+    );
+    return;
+  }
+
+  const challenge = getChallengeById(challengeId);
+  resetSession(ctx.session);
+  await ctx.answerCallbackQuery('Join request sent!');
+
+  await ctx.editMessageText(
+    `⏳ *Join Request Sent!*\n\n` +
+      `Your commitment for *${escapeMarkdown(challenge?.name ?? 'Challenge')}* has been validated and sent to the challenge owner for approval.`,
+    { parse_mode: 'Markdown', reply_markup: backToMenuKeyboard() }
+  );
+
+  // Notify challenge owner
+  if (challenge) {
+    const owner = findUserById(challenge.owner_id);
+    if (owner && owner.telegram_id !== user.telegram_id) {
+      try {
+        await ctx.api.sendMessage(
+          owner.telegram_id,
+          formatOwnerJoinNotification(challenge.name, user, result.commitments),
+          {
+            parse_mode: 'Markdown',
+            reply_markup: ownerReviewKeyboard(result.membership.id),
+          }
+        );
+      } catch (err) {
+        console.error('[Lanbeb] Failed to notify challenge owner:', err);
+      }
+    }
+  }
+}
+
+async function handleOwnerDecision(
+  ctx: BotContext,
+  membershipId: number,
+  decision: 'approved' | 'rejected'
+): Promise<void> {
+  const owner = ensureUser(ctx);
+  if (!owner) return;
+
+  try {
+    const res = reviewJoinRequest(membershipId, owner.id, decision);
+    const label = decision === 'approved' ? '✅ Approved' : '❌ Rejected';
+    await ctx.answerCallbackQuery(label);
+
+    await ctx.editMessageText(
+      `${formatOwnerJoinNotification(res.challenge.name, res.applicant, res.commitments)}\n\n*Decision:* ${label}`,
+      { parse_mode: 'Markdown' }
+    );
+
+    if (res.applicant) {
+      const applicantMsg =
+        decision === 'approved'
+          ? `🎉 *Approved!* You are now a member of *${escapeMarkdown(res.challenge.name)}*.\n\nUse *Log Reading* from the main menu to track your daily pages!`
+          : `❌ Your request to join *${escapeMarkdown(res.challenge.name)}* was declined by the owner.`;
+      try {
+        await ctx.api.sendMessage(res.applicant.telegram_id, applicantMsg, {
+          parse_mode: 'Markdown',
+          reply_markup: backToMenuKeyboard(),
+        });
+      } catch (err) {
+        console.error('[Lanbeb] Failed to notify applicant:', err);
+      }
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to review request.';
+    await ctx.answerCallbackQuery(msg);
+  }
+}
+
+async function handlePendingList(ctx: BotContext, challengeId: number): Promise<void> {
+  const owner = ensureUser(ctx);
+  if (!owner) return;
+
+  const challenge = getChallengeById(challengeId);
+  if (!challenge || challenge.owner_id !== owner.id) {
+    await ctx.answerCallbackQuery('Only the challenge owner can view pending requests.');
+    return;
+  }
+
+  const pending = listByChallenge(challengeId, 'pending');
+  await ctx.answerCallbackQuery();
+
+  if (pending.length === 0) {
+    await ctx.reply(`No pending join requests for *${escapeMarkdown(challenge.name)}*.`, {
+      parse_mode: 'Markdown',
+      reply_markup: backToMenuKeyboard(),
+    });
+    return;
+  }
+
+  for (const membership of pending) {
+    const applicant = findUserById(membership.user_id);
+    const commitments = listByMembership(membership.id);
+    await ctx.reply(
+      formatOwnerJoinNotification(challenge.name, applicant, commitments),
+      {
+        parse_mode: 'Markdown',
+        reply_markup: ownerReviewKeyboard(membership.id),
+      }
+    );
+  }
+}
+
+async function handleJoinText(ctx: BotContext, next: NextFunction): Promise<void> {
+  if (ctx.session.flow !== 'join_challenge') {
+    await next();
+    return;
+  }
+
+  const text = ctx.message?.text?.trim();
+  if (!text || text.startsWith('/')) {
+    await next();
+    return;
+  }
+
+  const currentBook = (ctx.session.draft.currentBook ??= {});
+
+  switch (ctx.session.step) {
+    case 'enter_book_title': {
+      if (text.length < 1 || text.length > 150) {
+        await ctx.reply('Please enter a book title (1–150 characters).', {
+          reply_markup: cancelKeyboard(),
+        });
+        return;
+      }
+      currentBook.bookTitle = text;
+      await promptBookAuthor(ctx);
+      return;
+    }
+
+    case 'enter_book_author': {
+      if (text.length > 100) {
+        await ctx.reply('Author name must be under 100 characters.', {
+          reply_markup: skipAuthorKeyboard(),
+        });
+        return;
+      }
+      currentBook.bookAuthor = text;
+      await promptTotalPages(ctx);
+      return;
+    }
+
+    case 'enter_total_pages': {
+      const pages = parsePositiveInt(text);
+      if (pages === null) {
+        await ctx.reply('Please enter a positive whole number for total pages (e.g., 250).', {
+          reply_markup: cancelKeyboard(),
+        });
+        return;
+      }
+      currentBook.totalPages = pages;
+      await promptPagesPerDay(ctx);
+      return;
+    }
+
+    case 'enter_pages_per_day': {
+      const pace = parsePositiveInt(text);
+      if (pace === null) {
+        await ctx.reply('Please enter a positive whole number for pages per day (e.g., 20).', {
+          reply_markup: cancelKeyboard(),
+        });
+        return;
+      }
+      if (!currentBook.bookTitle || !currentBook.totalPages) {
+        await promptBookTitle(ctx);
+        return;
+      }
+
+      const commitment: CommitmentInput = {
+        bookTitle: currentBook.bookTitle,
+        bookAuthor: currentBook.bookAuthor ?? null,
+        totalPages: currentBook.totalPages,
+        pagesPerDay: pace,
+      };
+      ctx.session.draft.commitments = [...(ctx.session.draft.commitments ?? []), commitment];
+      ctx.session.draft.currentBook = {};
+      await showCommitmentsReview(ctx);
+      return;
+    }
+
+    default:
+      await next();
+  }
+}
+
+export function registerJoinHandlers(bot: Bot<BotContext>): void {
+  bot.callbackQuery('menu_browse_challenges', async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await showBrowsePage(ctx, 0, true);
+  });
+
+  bot.callbackQuery(/^browse_page:(\d+)$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await showBrowsePage(ctx, Number(ctx.match[1]), true);
+  });
+
+  bot.callbackQuery(/^join_view:(\d+)$/, async (ctx) => {
+    await showJoinChallengeDetail(ctx, Number(ctx.match[1]));
+  });
+
+  bot.callbackQuery(/^join_start:(\d+)$/, async (ctx) => {
+    await startJoinFlow(ctx, Number(ctx.match[1]));
+  });
+
+  bot.callbackQuery('join_skip_author', async (ctx) => {
+    if (ctx.session.flow !== 'join_challenge') {
+      await ctx.answerCallbackQuery('Session expired. Please start again.');
+      return;
+    }
+    if (ctx.session.draft.currentBook) {
+      ctx.session.draft.currentBook.bookAuthor = null;
+    }
+    await ctx.answerCallbackQuery();
+    await promptTotalPages(ctx, true);
+  });
+
+  bot.callbackQuery('join_add_book', async (ctx) => {
+    if (ctx.session.flow !== 'join_challenge') {
+      await ctx.answerCallbackQuery('Session expired. Please start again.');
+      return;
+    }
+    await ctx.answerCallbackQuery();
+    await promptBookTitle(ctx, true);
+  });
+
+  bot.callbackQuery('join_remove_last', async (ctx) => {
+    if (ctx.session.flow !== 'join_challenge') {
+      await ctx.answerCallbackQuery('Session expired. Please start again.');
+      return;
+    }
+    const list = ctx.session.draft.commitments ?? [];
+    if (list.length > 0) {
+      ctx.session.draft.commitments = list.slice(0, -1);
+      await ctx.answerCallbackQuery('Removed last book.');
+    } else {
+      await ctx.answerCallbackQuery('No books to remove.');
+    }
+    await showCommitmentsReview(ctx, true);
+  });
+
+  bot.callbackQuery('join_submit', handleJoinSubmit);
+
+  bot.callbackQuery(/^join_approve:(\d+)$/, async (ctx) => {
+    await handleOwnerDecision(ctx, Number(ctx.match[1]), 'approved');
+  });
+
+  bot.callbackQuery(/^join_reject:(\d+)$/, async (ctx) => {
+    await handleOwnerDecision(ctx, Number(ctx.match[1]), 'rejected');
+  });
+
+  bot.callbackQuery(/^join_pending_list:(\d+)$/, async (ctx) => {
+    await handlePendingList(ctx, Number(ctx.match[1]));
+  });
+
+  bot.on('message:text', handleJoinText);
+}

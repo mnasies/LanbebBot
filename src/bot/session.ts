@@ -1,5 +1,6 @@
 // Session type definition and storage configuration.
 import type { Context, SessionFlavor } from 'grammy';
+import type { CommitmentInput } from '../core/models/commitment';
 
 export interface ChallengeRuleDraft {
   min_books?: number;
@@ -15,12 +16,26 @@ export interface CreateChallengeDraft {
   rules?: ChallengeRuleDraft;
 }
 
-export type SessionFlow = 'create_challenge' | 'join_invite' | null;
+export interface CurrentBookDraft {
+  bookTitle?: string;
+  bookAuthor?: string | null;
+  totalPages?: number;
+  pagesPerDay?: number;
+}
+
+export interface JoinChallengeDraft {
+  challengeId?: number;
+  inviteToken?: string;
+  commitments?: CommitmentInput[];
+  currentBook?: CurrentBookDraft;
+}
+
+export type SessionFlow = 'create_challenge' | 'join_invite' | 'join_challenge' | null;
 
 export interface SessionData {
   flow: SessionFlow;
   step: string | null;
-  draft: CreateChallengeDraft & Record<string, unknown>;
+  draft: CreateChallengeDraft & JoinChallengeDraft & Record<string, unknown>;
 }
 
 export function initialSession(): SessionData {

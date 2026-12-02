@@ -28,14 +28,14 @@
 - [x] 3.5 Handle `/start invite_TOKEN`
 - [x] 3.6 Commit and push
 
-## Stage 4 — Browse Challenges, Join Flow, Commitment Validation
+## Stage 4 — Browse Challenges, Join Flow, Commitment Validation ✅
 
-- [ ] 4.1 `core/models/challenge.ts`
-- [ ] 4.2 Browse public challenges
-- [ ] 4.3 Join request flow
-- [ ] 4.4 Owner approval
-- [ ] 4.5 `core/services/commitment.ts`
-- [ ] 4.6 Commit and push
+- [x] 4.1 `core/models/challenge.ts`
+- [x] 4.2 Browse public challenges
+- [x] 4.3 Join request flow
+- [x] 4.4 Owner approval
+- [x] 4.5 `core/services/commitment.ts`
+- [x] 4.6 Commit and push
 
 ## Stage 5 — Logging Flow
 
@@ -73,3 +73,4 @@
 | 2026-11-30 | Stage 1 complete. Repo pushed to github.com/mnasies/LanbebBot (private). |
 | 2026-11-30 | Stage 2 complete: config, DB init & tables, user model, bot startup, /start handler & menus. |
 | 2026-12-02 | Committed pending Stage 2 work (`3446049`). Stage 3 complete: typed session, challenge/rules/invite service, create-challenge flow, My Challenges view, and `/start invite_TOKEN` handling. |
+| 2026-12-02 | Stage 4 complete: challenge/membership/commitment models, commitment rule validation service, paginated public browse, multi-book join request flow, and owner approve/reject notifications. |
