@@ -31,12 +31,16 @@ import {
   memberReadingKeyboard,
 } from '../keyboards';
 import { resetSession, type BotContext } from '../session';
-import { ensureUser, parseNonNegativeInt } from './start';
+import {
+  ensureUser,
+  parseIntInRange,
+  safeAnswerCallback,
+  safeEditMessageText,
+  sanitizeText,
+} from './start';
 
 async function startLogReading(ctx: BotContext): Promise<void> {
-  if (ctx.callbackQuery) {
-    await ctx.answerCallbackQuery();
-  }
+  await safeAnswerCallback(ctx);
 
   const user = ensureUser(ctx);
   if (!user) return;
@@ -48,29 +52,20 @@ async function startLogReading(ctx: BotContext): Promise<void> {
     const text =
       `📖 *Log Reading*\n\n` +
       `You are not an approved member of any active challenge yet. Join or create a challenge first!`;
-    const opts = { parse_mode: 'Markdown' as const, reply_markup: backToMenuKeyboard() };
-    if (ctx.callbackQuery) {
-      await ctx.editMessageText(text, opts);
-    } else {
-      await ctx.reply(text, opts);
-    }
+    await safeEditMessageText(ctx, text, {
+      parse_mode: 'Markdown',
+      reply_markup: backToMenuKeyboard(),
+    });
     return;
   }
 
   ctx.session.flow = 'log_reading';
   ctx.session.step = 'select_challenge';
 
-  const text = `📖 *Log Reading*\n\nSelect a challenge:`;
-  const opts = {
-    parse_mode: 'Markdown' as const,
+  await safeEditMessageText(ctx, `📖 *Log Reading*\n\nSelect a challenge:`, {
+    parse_mode: 'Markdown',
     reply_markup: logSelectChallengeKeyboard(items),
-  };
-
-  if (ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
-  } else {
-    await ctx.reply(text, opts);
-  }
+  });
 }
 
 async function handleSelectChallenge(
@@ -88,11 +83,26 @@ async function handleSelectChallenge(
   }
 
   const commitments = listCommitmentsByMembership(membership.id);
-  await ctx.answerCallbackQuery();
+  await safeAnswerCallback(ctx);
+
+  const today = todayEAT();
+  if (challenge.start_date > today) {
+    resetSession(ctx.session);
+    await safeEditMessageText(
+      ctx,
+      `⏳ *${escapeMarkdown(challenge.name)}*\n\nThis challenge starts on \`${challenge.start_date}\` (EAT). Come back to log reading once it begins!`,
+      {
+        parse_mode: 'Markdown',
+        reply_markup: backToMenuKeyboard(),
+      }
+    );
+    return;
+  }
 
   if (commitments.length === 0) {
     resetSession(ctx.session);
-    await ctx.editMessageText(
+    await safeEditMessageText(
+      ctx,
       `📖 *${escapeMarkdown(challenge.name)}*\n\nYou haven't committed to any books in this challenge yet. Set up your books first to start logging:`,
       {
         parse_mode: 'Markdown',
@@ -110,7 +120,8 @@ async function handleSelectChallenge(
     membershipId: membership.id,
   };
 
-  await ctx.editMessageText(
+  await safeEditMessageText(
+    ctx,
     `📖 *Log Reading — ${escapeMarkdown(challenge.name)}*\n\nSelect the book you read:`,
     {
       parse_mode: 'Markdown',
@@ -286,9 +297,10 @@ async function handleLogConfirm(ctx: BotContext): Promise<void> {
     });
     const challenge = getChallengeById(challengeId);
     resetSession(ctx.session);
-    await ctx.answerCallbackQuery('Reading log saved!');
+    await safeAnswerCallback(ctx, 'Reading log saved!');
 
-    await ctx.editMessageText(
+    await safeEditMessageText(
+      ctx,
       formatLogSavedSummary(
         challenge?.name ?? 'Challenge',
         bookTitle ?? 'Book',
@@ -304,7 +316,7 @@ async function handleLogConfirm(ctx: BotContext): Promise<void> {
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unable to save reading log.';
-    await ctx.answerCallbackQuery(msg);
+    await safeAnswerCallback(ctx, msg);
   }
 }
 
@@ -324,14 +336,14 @@ async function handleMembersList(ctx: BotContext, challengeId: number): Promise<
     return;
   }
 
-  await ctx.answerCallbackQuery();
+  await safeAnswerCallback(ctx);
   const members = listChallengeMembersProgress(challengeId);
 
   const text =
     `👥 *Members — ${escapeMarkdown(challenge.name)}*\n\n` +
     `Select a member to view their books and reading logs:`;
 
-  await ctx.editMessageText(text, {
+  await safeEditMessageText(ctx, text, {
     parse_mode: 'Markdown',
     reply_markup: challengeMembersKeyboard(challengeId, members),
   });
@@ -347,18 +359,18 @@ async function handleMemberReading(
 
   const viewerMembership = findByChallengeAndUser(challengeId, user.id);
   if (!viewerMembership || viewerMembership.status !== 'approved') {
-    await ctx.answerCallbackQuery('Only approved members can view member reading logs.');
+    await safeAnswerCallback(ctx, 'Only approved members can view member reading logs.');
     return;
   }
 
   const details = getMemberReadingDetails(challengeId, membershipId);
   if (!details) {
-    await ctx.answerCallbackQuery('Member not found.');
+    await safeAnswerCallback(ctx, 'Member not found.');
     return;
   }
 
-  await ctx.answerCallbackQuery();
-  await ctx.editMessageText(formatMemberReadingDetails(details), {
+  await safeAnswerCallback(ctx);
+  await safeEditMessageText(ctx, formatMemberReadingDetails(details), {
     parse_mode: 'Markdown',
     reply_markup: memberReadingKeyboard(challengeId),
   });
@@ -370,8 +382,14 @@ async function handleLogText(ctx: BotContext, next: NextFunction): Promise<void>
     return;
   }
 
-  const text = ctx.message?.text?.trim();
-  if (!text || text.startsWith('/')) {
+  const rawText = ctx.message?.text;
+  if (!rawText) {
+    await next();
+    return;
+  }
+
+  const text = sanitizeText(rawText);
+  if (text.startsWith('/')) {
     await next();
     return;
   }
@@ -383,9 +401,9 @@ async function handleLogText(ctx: BotContext, next: NextFunction): Promise<void>
     }
 
     case 'enter_pages': {
-      const pages = parseNonNegativeInt(text);
+      const pages = parseIntInRange(text, 0, 50_000);
       if (pages === null) {
-        await ctx.reply('Please enter a non-negative whole number (e.g., 0, 20, 35).', {
+        await ctx.reply('Please enter a whole number between 0 and 50,000 (e.g., 0, 20, 35).', {
           reply_markup: cancelKeyboard(),
         });
         return;
@@ -402,13 +420,15 @@ async function handleLogText(ctx: BotContext, next: NextFunction): Promise<void>
         });
         return;
       }
-      ctx.session.draft.note = text;
+      ctx.session.draft.note = text || null;
       await promptConfirmStep(ctx, false);
       return;
     }
 
     default:
-      await next();
+      await ctx.reply('Please use the inline buttons above or tap Cancel.', {
+        reply_markup: cancelKeyboard(),
+      });
   }
 }
 

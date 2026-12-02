@@ -28,7 +28,13 @@ import {
   skipAuthorKeyboard,
 } from '../keyboards';
 import { resetSession, type BotContext } from '../session';
-import { ensureUser, parsePositiveInt } from './start';
+import {
+  ensureUser,
+  parseIntInRange,
+  safeAnswerCallback,
+  safeEditMessageText,
+  sanitizeText,
+} from './start';
 
 const PAGE_SIZE = 5;
 
@@ -48,17 +54,15 @@ async function showBrowsePage(ctx: BotContext, page: number, useEdit: boolean): 
     reply_markup: browseChallengesKeyboard(challenges, safePage, totalPages),
   };
 
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
 }
 
-async function showJoinChallengeDetail(ctx: BotContext, challengeId: number): Promise<void> {
-  if (ctx.callbackQuery) {
-    await ctx.answerCallbackQuery();
-  }
+async function showJoinChallengeDetail(ctx: BotContext, challengeId: number, useEdit = true): Promise<void> {
+  await safeAnswerCallback(ctx);
 
   const user = ensureUser(ctx);
   if (!user) return;
@@ -89,8 +93,8 @@ async function showJoinChallengeDetail(ctx: BotContext, challengeId: number): Pr
     reply_markup: joinChallengeDetailKeyboard(challengeId, canRequestJoin, true),
   };
 
-  if (ctx.callbackQuery) {
-    await ctx.editMessageText(formatChallengeSummary(details) + statusNote, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, formatChallengeSummary(details) + statusNote, opts);
   } else {
     await ctx.reply(formatChallengeSummary(details) + statusNote, opts);
   }
@@ -114,8 +118,8 @@ async function promptBookTitle(ctx: BotContext, useEdit = false): Promise<void> 
     `Enter the title of the book you want to commit to:`;
 
   const opts = { parse_mode: 'Markdown' as const, reply_markup: cancelKeyboard() };
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
@@ -136,8 +140,8 @@ async function promptTotalPages(ctx: BotContext, useEdit = false): Promise<void>
   const text = `📄 *Total Pages*\n\nHow many total pages does *${escapeMarkdown(title)}* have?`;
   const opts = { parse_mode: 'Markdown' as const, reply_markup: cancelKeyboard() };
 
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
@@ -171,8 +175,8 @@ async function showCommitmentsReview(ctx: BotContext, useEdit = false): Promise<
     reply_markup: reviewCommitmentsKeyboard(commitments.length, isSetup),
   };
 
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
@@ -214,7 +218,7 @@ async function startJoinFlow(ctx: BotContext, challengeId: number): Promise<void
     currentBook: {},
   };
 
-  await ctx.answerCallbackQuery();
+  await safeAnswerCallback(ctx);
   await promptBookTitle(ctx, true);
 }
 
@@ -224,11 +228,11 @@ async function startInitialBooksSetup(ctx: BotContext, challengeId: number): Pro
 
   const membership = findByChallengeAndUser(challengeId, user.id);
   if (!membership || membership.status !== 'approved') {
-    await ctx.answerCallbackQuery('You must be an approved member first.');
+    await safeAnswerCallback(ctx, 'You must be an approved member first.');
     return;
   }
   if (listByMembership(membership.id).length > 0) {
-    await ctx.answerCallbackQuery('Your books are already set up.');
+    await safeAnswerCallback(ctx, 'Your books are already set up.');
     return;
   }
 
@@ -241,7 +245,7 @@ async function startInitialBooksSetup(ctx: BotContext, challengeId: number): Pro
     currentBook: {},
   };
 
-  await ctx.answerCallbackQuery();
+  await safeAnswerCallback(ctx);
   await promptBookTitle(ctx, true);
 }
 
@@ -250,7 +254,7 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
   if (!user) return;
 
   if (ctx.session.flow !== 'join_challenge' || !ctx.session.draft.challengeId) {
-    await ctx.answerCallbackQuery('Session expired. Please start again.');
+    await safeAnswerCallback(ctx, 'Session expired. Please start again.');
     return;
   }
 
@@ -261,7 +265,7 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
   if (isSetup) {
     const setupRes = setInitialCommitmentsForApprovedMember(challengeId, user.id, commitments);
     if (!setupRes.ok) {
-      await ctx.answerCallbackQuery('Commitment does not meet rules.');
+      await safeAnswerCallback(ctx, 'Commitment does not meet rules.');
       const reasonsText = setupRes.reasons.map((r) => `• ${escapeMarkdown(r)}`).join('\n');
       await ctx.reply(
         `❌ *Cannot save books:*\n${reasonsText}\n\nPlease add or adjust your books below:`,
@@ -275,8 +279,9 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
 
     const challenge = getChallengeById(challengeId);
     resetSession(ctx.session);
-    await ctx.answerCallbackQuery('Books saved!');
-    await ctx.editMessageText(
+    await safeAnswerCallback(ctx, 'Books saved!');
+    await safeEditMessageText(
+      ctx,
       `✅ *Books Saved!*\n\nYour commitment for *${escapeMarkdown(challenge?.name ?? 'Challenge')}* is ready. Use *Log Reading* from the main menu whenever you read!`,
       { parse_mode: 'Markdown', reply_markup: backToMenuKeyboard() }
     );
@@ -290,7 +295,7 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
 
   const result = submitJoinRequest(challengeId, user.id, commitments, inviteToken);
   if (!result.ok) {
-    await ctx.answerCallbackQuery('Commitment does not meet rules.');
+    await safeAnswerCallback(ctx, 'Commitment does not meet rules.');
     const reasonsText = result.reasons.map((r) => `• ${escapeMarkdown(r)}`).join('\n');
     await ctx.reply(
       `❌ *Cannot submit join request:*\n${reasonsText}\n\nPlease add or adjust your books below:`,
@@ -304,9 +309,10 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
 
   const challenge = getChallengeById(challengeId);
   resetSession(ctx.session);
-  await ctx.answerCallbackQuery('Join request sent!');
+  await safeAnswerCallback(ctx, 'Join request sent!');
 
-  await ctx.editMessageText(
+  await safeEditMessageText(
+    ctx,
     `⏳ *Join Request Sent!*\n\n` +
       `Your commitment for *${escapeMarkdown(challenge?.name ?? 'Challenge')}* has been validated and sent to the challenge owner for approval.`,
     { parse_mode: 'Markdown', reply_markup: backToMenuKeyboard() }
@@ -410,8 +416,14 @@ async function handleJoinText(ctx: BotContext, next: NextFunction): Promise<void
     return;
   }
 
-  const text = ctx.message?.text?.trim();
-  if (!text || text.startsWith('/')) {
+  const rawText = ctx.message?.text;
+  if (!rawText) {
+    await next();
+    return;
+  }
+
+  const text = sanitizeText(rawText);
+  if (text.startsWith('/')) {
     await next();
     return;
   }
@@ -432,8 +444,8 @@ async function handleJoinText(ctx: BotContext, next: NextFunction): Promise<void
     }
 
     case 'enter_book_author': {
-      if (text.length > 100) {
-        await ctx.reply('Author name must be under 100 characters.', {
+      if (text.length < 1 || text.length > 100) {
+        await ctx.reply('Author name must be 1–100 characters, or tap Skip Author.', {
           reply_markup: skipAuthorKeyboard(),
         });
         return;
@@ -444,9 +456,9 @@ async function handleJoinText(ctx: BotContext, next: NextFunction): Promise<void
     }
 
     case 'enter_total_pages': {
-      const pages = parsePositiveInt(text);
+      const pages = parseIntInRange(text, 1, 50_000);
       if (pages === null) {
-        await ctx.reply('Please enter a positive whole number for total pages (e.g., 250).', {
+        await ctx.reply('Please enter a whole number for total pages (1–50,000).', {
           reply_markup: cancelKeyboard(),
         });
         return;
@@ -457,9 +469,9 @@ async function handleJoinText(ctx: BotContext, next: NextFunction): Promise<void
     }
 
     case 'enter_pages_per_day': {
-      const pace = parsePositiveInt(text);
+      const pace = parseIntInRange(text, 1, 10_000);
       if (pace === null) {
-        await ctx.reply('Please enter a positive whole number for pages per day (e.g., 20).', {
+        await ctx.reply('Please enter a whole number for pages per day (1–10,000).', {
           reply_markup: cancelKeyboard(),
         });
         return;
@@ -482,7 +494,9 @@ async function handleJoinText(ctx: BotContext, next: NextFunction): Promise<void
     }
 
     default:
-      await next();
+      await ctx.reply('Please use the inline buttons above or tap Cancel.', {
+        reply_markup: cancelKeyboard(),
+      });
   }
 }
 

@@ -2,31 +2,22 @@
 import type { Bot } from 'grammy';
 import { getBalances, getUserBalances } from '../../core/services/balance';
 import { formatBalancesSummary, formatSingleChallengeBalance } from '../format';
-import { backToMenuKeyboard, balancesKeyboard } from '../keyboards';
+import { balancesKeyboard } from '../keyboards';
 import { resetSession, type BotContext } from '../session';
-import { ensureUser } from './start';
+import { ensureUser, safeAnswerCallback, safeEditMessageText } from './start';
 
 export async function handleMyBalances(ctx: BotContext): Promise<void> {
-  if (ctx.callbackQuery) {
-    await ctx.answerCallbackQuery();
-  }
+  await safeAnswerCallback(ctx);
 
   const user = ensureUser(ctx);
   if (!user) return;
 
   resetSession(ctx.session);
   const balances = getUserBalances(user.id);
-  const text = formatBalancesSummary(balances);
-  const opts = {
-    parse_mode: 'Markdown' as const,
+  await safeEditMessageText(ctx, formatBalancesSummary(balances), {
+    parse_mode: 'Markdown',
     reply_markup: balancesKeyboard(),
-  };
-
-  if (ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
-  } else {
-    await ctx.reply(text, opts);
-  }
+  });
 }
 
 export async function handleChallengeBalance(
@@ -38,27 +29,19 @@ export async function handleChallengeBalance(
 
   const balance = getBalances(challengeId, user.id);
   if (!balance) {
-    if (ctx.callbackQuery) {
-      await ctx.answerCallbackQuery('Balance unavailable for this challenge.');
-    }
+    await safeAnswerCallback(ctx, 'Balance unavailable for this challenge.');
     return;
   }
 
-  if (ctx.callbackQuery) {
-    await ctx.answerCallbackQuery();
-  }
-
-  const text = `💰 *Challenge Balance*\n\n${formatSingleChallengeBalance(balance)}`;
-  const opts = {
-    parse_mode: 'Markdown' as const,
-    reply_markup: balancesKeyboard(challengeId) ?? backToMenuKeyboard(),
-  };
-
-  if (ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
-  } else {
-    await ctx.reply(text, opts);
-  }
+  await safeAnswerCallback(ctx);
+  await safeEditMessageText(
+    ctx,
+    `💰 *Challenge Balance*\n\n${formatSingleChallengeBalance(balance)}`,
+    {
+      parse_mode: 'Markdown',
+      reply_markup: balancesKeyboard(challengeId),
+    }
+  );
 }
 
 export function registerBalanceHandlers(bot: Bot<BotContext>): void {

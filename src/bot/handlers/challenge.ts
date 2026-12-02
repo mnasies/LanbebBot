@@ -38,17 +38,23 @@ import {
   visibilityKeyboard,
 } from '../keyboards';
 import { resetSession, type BotContext } from '../session';
-import { ensureUser, parseNonNegativeInt, parsePositiveInt } from './start';
+import {
+  ensureUser,
+  parseIntInRange,
+  safeAnswerCallback,
+  safeEditMessageText,
+  sanitizeText,
+} from './start';
 
 async function promptPenaltyStep(ctx: BotContext, useEdit = false): Promise<void> {
   ctx.session.step = 'enter_penalty';
   const text =
     `💰 *Step 2/6: Daily Penalty (ETB)*\n\n` +
     `How many Birr does a member owe each other member per missed day?\n` +
-    `Choose a preset or type a positive whole number:`;
+    `Choose a preset or type a positive whole number (1–1,000,000 ETB):`;
   const opts = { parse_mode: 'Markdown' as const, reply_markup: penaltyKeyboard() };
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
@@ -66,8 +72,8 @@ async function promptStartDateStep(ctx: BotContext, useEdit = false): Promise<vo
     parse_mode: 'Markdown' as const,
     reply_markup: startDateKeyboard(today, tomorrow),
   };
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
@@ -78,10 +84,10 @@ async function promptGraceStep(ctx: BotContext, useEdit = false): Promise<void> 
   const text =
     `⏳ *Step 4/6: Grace Period (Days)*\n\n` +
     `How many days of grace before a day is evaluated as missed? (0 = strict daily logging)\n` +
-    `Choose a preset or type a non-negative integer:`;
+    `Choose a preset or type a whole number (0–365):`;
   const opts = { parse_mode: 'Markdown' as const, reply_markup: graceKeyboard() };
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
@@ -94,8 +100,8 @@ async function promptVisibilityStep(ctx: BotContext, useEdit = false): Promise<v
     `• *Private:* Only people with an invite link can find & request to join.\n` +
     `• *Public:* Appears in the public Browse Challenges list.`;
   const opts = { parse_mode: 'Markdown' as const, reply_markup: visibilityKeyboard() };
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
@@ -109,8 +115,8 @@ async function promptRulesStep(ctx: BotContext, useEdit = false): Promise<void> 
     `Current rules:\n${formatDraftRules(rules)}\n\n` +
     `Configure minimum commitment requirements or tap *Continue*:`;
   const opts = { parse_mode: 'Markdown' as const, reply_markup: rulesKeyboard(rules) };
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
@@ -120,17 +126,15 @@ async function promptConfirmStep(ctx: BotContext, useEdit = false): Promise<void
   ctx.session.step = 'confirm';
   const text = formatChallengeDraftSummary(ctx.session.draft);
   const opts = { parse_mode: 'Markdown' as const, reply_markup: confirmCreateKeyboard() };
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
 }
 
 export async function startCreateChallenge(ctx: BotContext): Promise<void> {
-  if (ctx.callbackQuery) {
-    await ctx.answerCallbackQuery();
-  }
+  await safeAnswerCallback(ctx);
 
   resetSession(ctx.session);
   ctx.session.flow = 'create_challenge';
@@ -139,20 +143,13 @@ export async function startCreateChallenge(ctx: BotContext): Promise<void> {
 
   const text =
     `➕ *Step 1/6: Challenge Name*\n\n` +
-    `Send a name for your reading challenge (e.g., _December Reading Sprint_):`;
+    `Send a name for your reading challenge (2–100 characters, e.g., _December Reading Sprint_):`;
   const opts = { parse_mode: 'Markdown' as const, reply_markup: cancelKeyboard() };
-
-  if (ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
-  } else {
-    await ctx.reply(text, opts);
-  }
+  await safeEditMessageText(ctx, text, opts);
 }
 
 export async function handleMyChallenges(ctx: BotContext): Promise<void> {
-  if (ctx.callbackQuery) {
-    await ctx.answerCallbackQuery();
-  }
+  await safeAnswerCallback(ctx);
 
   const user = ensureUser(ctx);
   if (!user) return;
@@ -163,55 +160,42 @@ export async function handleMyChallenges(ctx: BotContext): Promise<void> {
       ? `📚 *My Challenges*\n\nSelect a challenge to view details or manage invites:`
       : `📚 *My Challenges*\n\nYou are not in any challenges yet. Create one or browse public challenges!`;
 
-  const opts = {
-    parse_mode: 'Markdown' as const,
+  await safeEditMessageText(ctx, text, {
+    parse_mode: 'Markdown',
     reply_markup: myChallengesKeyboard(challenges),
-  };
-
-  if (ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
-  } else {
-    await ctx.reply(text, opts);
-  }
+  });
 }
 
 export async function handleViewChallenge(ctx: BotContext, challengeId: number): Promise<void> {
-  if (ctx.callbackQuery) {
-    await ctx.answerCallbackQuery();
-  }
+  await safeAnswerCallback(ctx);
 
   const user = ensureUser(ctx);
   if (!user) return;
 
   const details = getChallengeDetails(challengeId);
   if (!details) {
-    await ctx.reply('Challenge not found.', { reply_markup: backToMenuKeyboard() });
+    await safeEditMessageText(ctx, 'Challenge not found.', {
+      reply_markup: backToMenuKeyboard(),
+    });
     return;
   }
 
   const isOwner = details.challenge.owner_id === user.id;
-  const pendingCount = isOwner
-    ? listByChallenge(challengeId, 'pending').length
-    : 0;
+  const pendingCount = isOwner ? listByChallenge(challengeId, 'pending').length : 0;
   const membership = findByChallengeAndUser(challengeId, user.id);
   const needsInitialBooks =
     membership?.status === 'approved' &&
     listCommitmentsByMembership(membership.id).length === 0;
-  const opts = {
-    parse_mode: 'Markdown' as const,
+
+  await safeEditMessageText(ctx, formatChallengeSummary(details), {
+    parse_mode: 'Markdown',
     reply_markup: challengeDetailKeyboard(
       challengeId,
       isOwner,
       pendingCount,
       needsInitialBooks
     ),
-  };
-
-  if (ctx.callbackQuery) {
-    await ctx.editMessageText(formatChallengeSummary(details), opts);
-  } else {
-    await ctx.reply(formatChallengeSummary(details), opts);
-  }
+  });
 }
 
 export async function handleGenerateInvite(ctx: BotContext, challengeId: number): Promise<void> {
@@ -220,22 +204,16 @@ export async function handleGenerateInvite(ctx: BotContext, challengeId: number)
 
   const details = getChallengeDetails(challengeId);
   if (!details) {
-    if (ctx.callbackQuery) {
-      await ctx.answerCallbackQuery('Challenge not found.');
-    }
+    await safeAnswerCallback(ctx, 'Challenge not found.');
     return;
   }
 
   if (details.challenge.owner_id !== user.id) {
-    if (ctx.callbackQuery) {
-      await ctx.answerCallbackQuery('Only the challenge owner can generate invite links.');
-    }
+    await safeAnswerCallback(ctx, 'Only the challenge owner can generate invite links.');
     return;
   }
 
-  if (ctx.callbackQuery) {
-    await ctx.answerCallbackQuery('Invite link generated!');
-  }
+  await safeAnswerCallback(ctx, 'Invite link generated!');
 
   const invite = createInviteLink(challengeId, user.id);
   const botUsername = ctx.me.username;
@@ -310,7 +288,7 @@ async function handleCreateConfirm(ctx: BotContext): Promise<void> {
     draft.grace_period_days === undefined ||
     !draft.visibility
   ) {
-    await ctx.answerCallbackQuery('Missing challenge details. Please start again.');
+    await safeAnswerCallback(ctx, 'Missing challenge details. Please start again.');
     resetSession(ctx.session);
     return;
   }
@@ -342,14 +320,14 @@ async function handleCreateConfirm(ctx: BotContext): Promise<void> {
   }
 
   resetSession(ctx.session);
-  await ctx.answerCallbackQuery('Challenge created!');
+  await safeAnswerCallback(ctx, 'Challenge created!');
 
   const details = getChallengeDetails(challenge.id);
   const summary = details
     ? formatChallengeSummary(details)
     : `📚 *${escapeMarkdown(challenge.name)}*`;
 
-  await ctx.editMessageText(`🎉 *Challenge Created!*\n\n${summary}`, {
+  await safeEditMessageText(ctx, `🎉 *Challenge Created!*\n\n${summary}`, {
     parse_mode: 'Markdown',
     reply_markup: challengeCreatedKeyboard(challenge.id),
   });
@@ -361,8 +339,14 @@ async function handleCreateText(ctx: BotContext, next: NextFunction): Promise<vo
     return;
   }
 
-  const text = ctx.message?.text?.trim();
-  if (!text || text.startsWith('/')) {
+  const rawText = ctx.message?.text;
+  if (!rawText) {
+    await next();
+    return;
+  }
+
+  const text = sanitizeText(rawText);
+  if (text.startsWith('/')) {
     await next();
     return;
   }
@@ -381,11 +365,12 @@ async function handleCreateText(ctx: BotContext, next: NextFunction): Promise<vo
     }
 
     case 'enter_penalty': {
-      const penalty = parsePositiveInt(text);
+      const penalty = parseIntInRange(text, 1, 1_000_000);
       if (penalty === null) {
-        await ctx.reply('Please enter a valid positive whole number in ETB (e.g., 200).', {
-          reply_markup: penaltyKeyboard(),
-        });
+        await ctx.reply(
+          'Penalty must be a positive whole number between 1 and 1,000,000 ETB (0 ETB is not allowed).',
+          { reply_markup: penaltyKeyboard() }
+        );
         return;
       }
       ctx.session.draft.penalty_birr = penalty;
@@ -398,7 +383,7 @@ async function handleCreateText(ctx: BotContext, next: NextFunction): Promise<vo
         const today = todayEAT();
         const tomorrow = addDays(today, 1);
         await ctx.reply(
-          'Invalid date. Please use `YYYY-MM-DD` format (e.g., `' + today + '`).',
+          `Invalid date. Please enter a real calendar date in \`YYYY-MM-DD\` format (e.g., \`${today}\`).`,
           {
             parse_mode: 'Markdown',
             reply_markup: startDateKeyboard(today, tomorrow),
@@ -412,9 +397,9 @@ async function handleCreateText(ctx: BotContext, next: NextFunction): Promise<vo
     }
 
     case 'enter_grace': {
-      const grace = parseNonNegativeInt(text);
+      const grace = parseIntInRange(text, 0, 365);
       if (grace === null) {
-        await ctx.reply('Please enter 0 or a positive whole number of days (e.g., 1).', {
+        await ctx.reply('Please enter a whole number of grace days between 0 and 365.', {
           reply_markup: graceKeyboard(),
         });
         return;
@@ -425,9 +410,9 @@ async function handleCreateText(ctx: BotContext, next: NextFunction): Promise<vo
     }
 
     case 'enter_rule_min_books': {
-      const count = parsePositiveInt(text);
+      const count = parseIntInRange(text, 1, 50);
       if (count === null) {
-        await ctx.reply('Please enter a valid positive whole number of books (e.g., 2).', {
+        await ctx.reply('Please enter a whole number of books between 1 and 50.', {
           reply_markup: cancelKeyboard(),
         });
         return;
@@ -441,9 +426,9 @@ async function handleCreateText(ctx: BotContext, next: NextFunction): Promise<vo
     }
 
     case 'enter_rule_min_pages': {
-      const pages = parsePositiveInt(text);
+      const pages = parseIntInRange(text, 1, 10_000);
       if (pages === null) {
-        await ctx.reply('Please enter a valid positive whole number of pages/day (e.g., 20).', {
+        await ctx.reply('Please enter a whole number of pages/day between 1 and 10,000.', {
           reply_markup: cancelKeyboard(),
         });
         return;
@@ -457,7 +442,9 @@ async function handleCreateText(ctx: BotContext, next: NextFunction): Promise<vo
     }
 
     default:
-      await next();
+      await ctx.reply('Please use the inline buttons above or tap Cancel.', {
+        reply_markup: cancelKeyboard(),
+      });
   }
 }
 
@@ -466,102 +453,102 @@ export function registerChallengeHandlers(bot: Bot<BotContext>): void {
   bot.callbackQuery('menu_my_challenges', handleMyChallenges);
 
   bot.callbackQuery(/^challenge_view:(\d+)$/, async (ctx) => {
-    const id = Number(ctx.match[1]);
-    await handleViewChallenge(ctx, id);
+    await handleViewChallenge(ctx, Number(ctx.match[1]));
   });
 
   bot.callbackQuery(/^challenge_invite:(\d+)$/, async (ctx) => {
-    const id = Number(ctx.match[1]);
-    await handleGenerateInvite(ctx, id);
+    await handleGenerateInvite(ctx, Number(ctx.match[1]));
   });
 
   bot.callbackQuery(/^create_penalty:(\d+)$/, async (ctx) => {
     if (ctx.session.flow !== 'create_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Start again from the menu.');
+      await safeAnswerCallback(ctx, 'Session expired. Start again from the menu.');
       return;
     }
     ctx.session.draft.penalty_birr = Number(ctx.match[1]);
-    await ctx.answerCallbackQuery();
+    await safeAnswerCallback(ctx);
     await promptStartDateStep(ctx, true);
   });
 
   bot.callbackQuery(/^create_date:(\d{4}-\d{2}-\d{2})$/, async (ctx) => {
     if (ctx.session.flow !== 'create_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Start again from the menu.');
+      await safeAnswerCallback(ctx, 'Session expired. Start again from the menu.');
       return;
     }
     const dateStr = ctx.match[1];
     if (!dateStr || !isValidDateString(dateStr)) {
-      await ctx.answerCallbackQuery('Invalid date.');
+      await safeAnswerCallback(ctx, 'Invalid date.');
       return;
     }
     ctx.session.draft.start_date = dateStr;
-    await ctx.answerCallbackQuery();
+    await safeAnswerCallback(ctx);
     await promptGraceStep(ctx, true);
   });
 
   bot.callbackQuery(/^create_grace:(\d+)$/, async (ctx) => {
     if (ctx.session.flow !== 'create_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Start again from the menu.');
+      await safeAnswerCallback(ctx, 'Session expired. Start again from the menu.');
       return;
     }
     ctx.session.draft.grace_period_days = Number(ctx.match[1]);
-    await ctx.answerCallbackQuery();
+    await safeAnswerCallback(ctx);
     await promptVisibilityStep(ctx, true);
   });
 
   bot.callbackQuery(/^create_vis:(public|private)$/, async (ctx) => {
     if (ctx.session.flow !== 'create_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Start again from the menu.');
+      await safeAnswerCallback(ctx, 'Session expired. Start again from the menu.');
       return;
     }
     ctx.session.draft.visibility = ctx.match[1] as ChallengeVisibility;
-    await ctx.answerCallbackQuery();
+    await safeAnswerCallback(ctx);
     await promptRulesStep(ctx, true);
   });
 
   bot.callbackQuery('create_rule_books', async (ctx) => {
     if (ctx.session.flow !== 'create_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Start again from the menu.');
+      await safeAnswerCallback(ctx, 'Session expired. Start again from the menu.');
       return;
     }
     ctx.session.step = 'enter_rule_min_books';
-    await ctx.answerCallbackQuery();
-    await ctx.editMessageText(
-      `📚 *Minimum Books Rule*\n\nEnter the minimum number of books each member must commit to (e.g., 1, 2, 3):`,
+    await safeAnswerCallback(ctx);
+    await safeEditMessageText(
+      ctx,
+      `📚 *Minimum Books Rule*\n\nEnter the minimum number of books each member must commit to (1–50):`,
       { parse_mode: 'Markdown', reply_markup: cancelKeyboard() }
     );
   });
 
   bot.callbackQuery('create_rule_pages', async (ctx) => {
     if (ctx.session.flow !== 'create_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Start again from the menu.');
+      await safeAnswerCallback(ctx, 'Session expired. Start again from the menu.');
       return;
     }
     ctx.session.step = 'enter_rule_min_pages';
-    await ctx.answerCallbackQuery();
-    await ctx.editMessageText(
-      `📄 *Minimum Pages/Day Rule*\n\nEnter the minimum daily pages target each member must commit to (e.g., 10, 20, 30):`,
+    await safeAnswerCallback(ctx);
+    await safeEditMessageText(
+      ctx,
+      `📄 *Minimum Pages/Day Rule*\n\nEnter the minimum daily pages target each member must commit to (1–10,000):`,
       { parse_mode: 'Markdown', reply_markup: cancelKeyboard() }
     );
   });
 
   bot.callbackQuery('create_rules_clear', async (ctx) => {
     if (ctx.session.flow !== 'create_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Start again from the menu.');
+      await safeAnswerCallback(ctx, 'Session expired. Start again from the menu.');
       return;
     }
     ctx.session.draft.rules = {};
-    await ctx.answerCallbackQuery('Rules cleared.');
+    await safeAnswerCallback(ctx, 'Rules cleared.');
     await promptRulesStep(ctx, true);
   });
 
   bot.callbackQuery('create_rules_done', async (ctx) => {
     if (ctx.session.flow !== 'create_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Start again from the menu.');
+      await safeAnswerCallback(ctx, 'Session expired. Start again from the menu.');
       return;
     }
-    await ctx.answerCallbackQuery();
+    await safeAnswerCallback(ctx);
     await promptConfirmStep(ctx, true);
   });
 

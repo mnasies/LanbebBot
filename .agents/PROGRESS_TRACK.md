@@ -53,15 +53,15 @@
 - [x] 6.5 Edit-and-recalculate test
 - [x] 6.6 Commit and push
 
-## Stage 7 — Hardening
+## Stage 7 — Hardening ✅
 
-- [ ] 7.1 Input validation
-- [ ] 7.2 Error handling
-- [ ] 7.3 Edge cases
-- [ ] 7.4 DB backup
-- [ ] 7.5 Deploy notes
-- [ ] 7.6 Final doc review
-- [ ] 7.7 Commit and push
+- [x] 7.1 Input validation
+- [x] 7.2 Error handling
+- [x] 7.3 Edge cases
+- [x] 7.4 DB backup
+- [x] 7.5 Deploy notes
+- [x] 7.6 Final doc review
+- [x] 7.7 Commit and push
 
 ---
 
@@ -76,3 +76,4 @@
 | 2026-12-02 | Stage 4 complete: challenge/membership/commitment models, commitment rule validation service, paginated public browse, multi-book join request flow, and owner approve/reject notifications. |
 | 2026-12-02 | Stage 5 complete: reading-log upsert model, reading-log & member progress service, multi-step log/edit reading flow, initial owner book setup, and member reading viewer. |
 | 2026-12-02 | Stage 6 complete: EAT `dateRange`/`evaluableEndDate`, dynamic missed-day & per-pair net balance derivation, balance summary/challenge handlers, 4 hand-checked scenarios + edit-recalculation verified. |
+| 2026-12-02 | Stage 7 complete: input sanitization & bounds validation, safe message edit/callback helpers, global `bot.catch` error handler, empty/single-member/zero-penalty/future-start edge cases, WAL-safe `scripts/backup.ts`, and deployment docs in `README.md`. |

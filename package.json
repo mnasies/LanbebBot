@@ -4,7 +4,9 @@
   "description": "Telegram bot for reading challenges with penalty tracking",
   "type": "module",
   "scripts": {
-    "start": "tsx src/index.ts"
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "backup": "tsx scripts/backup.ts"
   },
   "keywords": [
     "telegram",
