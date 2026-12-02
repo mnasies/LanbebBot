@@ -10,14 +10,14 @@
 - [x] 1.6 Git init, commit, create repo, push
 - [x] 1.7 Mark Stage 1 complete
 
-## Stage 2 — Bot Boots, DB Init, /start, User Registration
+## Stage 2 — Bot Boots, DB Init, /start, User Registration ✅
 
-- [ ] 2.1 `config.ts`
-- [ ] 2.2 `core/db.ts`
-- [ ] 2.3 `core/models/user.ts`
-- [ ] 2.4 `bot/index.ts`
-- [ ] 2.5 `bot/handlers/start.ts`
-- [ ] 2.6 Commit and push
+- [x] 2.1 `config.ts`
+- [x] 2.2 `core/db.ts`
+- [x] 2.3 `core/models/user.ts`
+- [x] 2.4 `bot/index.ts`
+- [x] 2.5 `bot/handlers/start.ts`
+- [x] 2.6 Commit and push
 
 ## Stage 3 — Create Challenge, Rules, Invite Link
 
@@ -71,3 +71,4 @@
 |------|------|
 | 2026-11-30 | Stage 1 started. Project initialized. |
 | 2026-11-30 | Stage 1 complete. Repo pushed to github.com/mnasies/LanbebBot (private). |
+| 2026-11-30 | Stage 2 complete: config, DB init & tables, user model, bot startup, /start handler & menus. |
