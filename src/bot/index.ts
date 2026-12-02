@@ -1,5 +1,6 @@
 // Bot instance creation and middleware registration.
 import { Bot, session } from 'grammy';
+import { registerBalanceHandlers } from './handlers/balance';
 import { registerChallengeHandlers } from './handlers/challenge';
 import { registerJoinHandlers } from './handlers/join';
 import { registerLogHandlers } from './handlers/log';
@@ -31,6 +32,9 @@ export function createBot(token: string): Bot<BotContext> {
 
   // Stage 5: log reading and view members' reading
   registerLogHandlers(bot);
+
+  // Stage 6: view penalty balances
+  registerBalanceHandlers(bot);
 
   return bot;
 }

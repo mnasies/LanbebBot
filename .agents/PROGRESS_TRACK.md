@@ -44,14 +44,14 @@
 - [x] 5.3 View others' reading
 - [x] 5.4 Commit and push
 
-## Stage 6 — Balances
+## Stage 6 — Balances ✅
 
-- [ ] 6.1 `core/date.ts`
-- [ ] 6.2 `core/services/balance.ts`
-- [ ] 6.3 `bot/handlers/balance.ts`
-- [ ] 6.4 Hand-checkable test scenarios
-- [ ] 6.5 Edit-and-recalculate test
-- [ ] 6.6 Commit and push
+- [x] 6.1 `core/date.ts`
+- [x] 6.2 `core/services/balance.ts`
+- [x] 6.3 `bot/handlers/balance.ts`
+- [x] 6.4 Hand-checkable test scenarios
+- [x] 6.5 Edit-and-recalculate test
+- [x] 6.6 Commit and push
 
 ## Stage 7 — Hardening
 
@@ -75,3 +75,4 @@
 | 2026-12-02 | Committed pending Stage 2 work (`3446049`). Stage 3 complete: typed session, challenge/rules/invite service, create-challenge flow, My Challenges view, and `/start invite_TOKEN` handling. |
 | 2026-12-02 | Stage 4 complete: challenge/membership/commitment models, commitment rule validation service, paginated public browse, multi-book join request flow, and owner approve/reject notifications. |
 | 2026-12-02 | Stage 5 complete: reading-log upsert model, reading-log & member progress service, multi-step log/edit reading flow, initial owner book setup, and member reading viewer. |
+| 2026-12-02 | Stage 6 complete: EAT `dateRange`/`evaluableEndDate`, dynamic missed-day & per-pair net balance derivation, balance summary/challenge handlers, 4 hand-checked scenarios + edit-recalculation verified. |

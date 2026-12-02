@@ -1,4 +1,4 @@
-// Date helpers: today in EAT (Africa/Addis_Ababa) and date validation.
+// Date helpers: today in EAT, date ranges, and evaluable end date.
 
 const EAT_TIMEZONE = 'Africa/Addis_Ababa';
 
@@ -14,6 +14,14 @@ const eatDateFormatter = new Intl.DateTimeFormat('en-CA', {
  */
 export function todayEAT(now: Date = new Date()): string {
   return eatDateFormatter.format(now);
+}
+
+/**
+ * Converts a Date or ISO-8601 timestamp string to YYYY-MM-DD in Africa/Addis_Ababa (EAT).
+ */
+export function dateToEAT(input: string | Date): string {
+  const d = typeof input === 'string' ? new Date(input) : input;
+  return eatDateFormatter.format(d);
 }
 
 /**
@@ -45,4 +53,41 @@ export function isValidDateString(value: string): boolean {
     date.getUTCMonth() === month - 1 &&
     date.getUTCDate() === day
   );
+}
+
+/**
+ * Returns an inclusive array of YYYY-MM-DD date strings from startDate through endDate.
+ * Returns [] if startDate > endDate.
+ */
+export function dateRange(startDate: string, endDate: string): string[] {
+  if (!isValidDateString(startDate) || !isValidDateString(endDate)) {
+    throw new Error('Invalid date string passed to dateRange.');
+  }
+  if (startDate > endDate) {
+    return [];
+  }
+
+  const dates: string[] = [];
+  let current = startDate;
+  while (current <= endDate) {
+    dates.push(current);
+    current = addDays(current, 1);
+  }
+  return dates;
+}
+
+/**
+ * Returns the last evaluable YYYY-MM-DD date in EAT:
+ * todayEAT(now) - gracePeriodDays, capped by challengeEndDate if earlier.
+ */
+export function evaluableEndDate(
+  gracePeriodDays: number,
+  challengeEndDate?: string | null,
+  now: Date = new Date()
+): string {
+  const cutoff = addDays(todayEAT(now), -gracePeriodDays);
+  if (challengeEndDate && isValidDateString(challengeEndDate) && challengeEndDate < cutoff) {
+    return challengeEndDate;
+  }
+  return cutoff;
 }

@@ -12,6 +12,7 @@ import type {
   MinBooksParams,
   MinPagesPerDayParams,
   User,
+  UserChallengeBalances,
 } from '../core/types';
 import type {
   ChallengeRuleDraft,
@@ -259,5 +260,57 @@ export function formatMemberReadingDetails(details: MemberReadingDetails): strin
     `🎯 *Daily Target:* ${details.dailyTarget} pages/day (Today: ${details.todayPagesLogged} pages)\n\n` +
     `*Committed Books:*\n${booksSection}\n\n` +
     `*Recent Reading Logs:*\n${logsSection}`
+  );
+}
+
+export function formatSingleChallengeBalance(b: UserChallengeBalances): string {
+  const header =
+    `📚 *${escapeMarkdown(b.challengeName)}* (${formatBirr(b.penaltyBirr)}/missed day)\n` +
+    `Missed days evaluated: *${b.missedDaysCount}*`;
+
+  if (b.memberBalances.length === 0) {
+    return `${header}\n• _No other approved members yet._`;
+  }
+
+  const lines = b.memberBalances.map((mb) => {
+    const name = escapeMarkdown(mb.otherMemberName);
+    if (mb.net > 0) {
+      return `• 🔴 You owe *${name}*: *${formatBirr(mb.net)}* (${mb.owedToOther} − ${mb.owedFromOther})`;
+    }
+    if (mb.net < 0) {
+      return `• 🟢 *${name}* owes you: *${formatBirr(-mb.net)}* (${mb.owedFromOther} − ${mb.owedToOther})`;
+    }
+    return `• ⚪️ Even with *${name}*: *${formatBirr(0)}*`;
+  });
+
+  return `${header}\n${lines.join('\n')}`;
+}
+
+export function formatBalancesSummary(balances: UserChallengeBalances[]): string {
+  if (balances.length === 0) {
+    return (
+      `💰 *My Balances*\n\n` +
+      `You are not an approved member of any active or ended challenge yet.`
+    );
+  }
+
+  const totalOwedByMe = balances.reduce((s, b) => s + b.totalOwedByMe, 0);
+  const totalOwedToMe = balances.reduce((s, b) => s + b.totalOwedToMe, 0);
+  const netOverall = totalOwedToMe - totalOwedByMe;
+  const netLabel =
+    netOverall > 0
+      ? `+${formatBirr(netOverall)} in your favor`
+      : netOverall < 0
+      ? `-${formatBirr(-netOverall)} net owed`
+      : `${formatBirr(0)} (all even)`;
+
+  const sections = balances.map(formatSingleChallengeBalance).join('\n\n');
+
+  return (
+    `💰 *My Balances*\n\n` +
+    `• *Total I Owe:* ${formatBirr(totalOwedByMe)}\n` +
+    `• *Total Owed to Me:* ${formatBirr(totalOwedToMe)}\n` +
+    `• *Net Overall:* ${netLabel}\n\n` +
+    `${sections}`
   );
 }

@@ -122,7 +122,9 @@ export function challengeDetailKeyboard(
   } else {
     kb.text('📖 Log Reading', `log_ch:${challengeId}`).row();
   }
-  kb.text('👥 Members & Reading', `members_list:${challengeId}`).row();
+  kb.text('👥 Members & Reading', `members_list:${challengeId}`)
+    .text('💰 Balances', `balance_challenge:${challengeId}`)
+    .row();
   if (isOwner) {
     kb.text('🔗 Generate Invite Link', `challenge_invite:${challengeId}`).row();
     if (pendingCount > 0) {
@@ -274,4 +276,16 @@ export function memberReadingKeyboard(challengeId: number): InlineKeyboard {
   return new InlineKeyboard()
     .text('👥 Back to Members', `members_list:${challengeId}`)
     .text('🔙 Main Menu', 'menu_main');
+}
+
+export function balancesKeyboard(challengeId?: number): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  if (challengeId !== undefined) {
+    kb.text('🔄 Refresh', `balance_challenge:${challengeId}`)
+      .text('🔙 Back to Challenge', `challenge_view:${challengeId}`)
+      .row();
+  } else {
+    kb.text('🔄 Refresh', 'menu_my_balances').row();
+  }
+  return kb.text('🔙 Back to Menu', 'menu_main');
 }
