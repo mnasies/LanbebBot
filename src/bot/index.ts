@@ -1,8 +1,8 @@
 // Bot instance creation and middleware registration.
 import { Bot, session } from 'grammy';
-import type { BotContext } from './session';
-import { initialSession } from './session';
-import { handleStart, handleMainMenu, handleCancel } from './handlers/start';
+import { registerChallengeHandlers } from './handlers/challenge';
+import { handleCancel, handleMainMenu, handleStart } from './handlers/start';
+import { initialSession, type BotContext } from './session';
 
 export function createBot(token: string): Bot<BotContext> {
   const bot = new Bot<BotContext>(token);
@@ -20,6 +20,9 @@ export function createBot(token: string): Bot<BotContext> {
   // Menu navigation callbacks
   bot.callbackQuery('menu_main', handleMainMenu);
   bot.callbackQuery('flow_cancel', handleCancel);
+
+  // Stage 3: challenge creation, viewing, invite links
+  registerChallengeHandlers(bot);
 
   return bot;
 }

@@ -1,8 +1,9 @@
 // Handler: /start command, user registration, main menu.
-import type { BotContext } from '../session';
 import { createOrUpdate } from '../../core/models/user';
+import { mainMenuText, welcomeText } from '../format';
 import { mainMenuKeyboard } from '../keyboards';
-import { welcomeText, mainMenuText } from '../format';
+import { resetSession, type BotContext } from '../session';
+import { handleInviteStart } from './challenge';
 
 export async function handleStart(ctx: BotContext): Promise<void> {
   const from = ctx.from;
@@ -17,18 +18,15 @@ export async function handleStart(ctx: BotContext): Promise<void> {
   });
 
   // Reset any active flow
-  ctx.session.flow = null;
-  ctx.session.step = null;
-  ctx.session.draft = {};
+  resetSession(ctx.session);
 
   const startPayload = ctx.match as string | undefined;
   if (startPayload && typeof startPayload === 'string' && startPayload.trim().startsWith('invite_')) {
-    // Forward to invite flow via session or trigger
+    const token = startPayload.trim().replace(/^invite_/, '');
     ctx.session.flow = 'join_invite';
     ctx.session.step = 'view';
-    ctx.session.draft = { inviteToken: startPayload.trim().replace(/^invite_/, '') };
-    // Let the join handler or next router process it if registered, or emit event
-    // We will call the join handler check in router
+    ctx.session.draft = { inviteToken: token };
+    await handleInviteStart(ctx, token);
     return;
   }
 
@@ -39,9 +37,7 @@ export async function handleStart(ctx: BotContext): Promise<void> {
 }
 
 export async function handleMainMenu(ctx: BotContext): Promise<void> {
-  ctx.session.flow = null;
-  ctx.session.step = null;
-  ctx.session.draft = {};
+  resetSession(ctx.session);
 
   if (ctx.callbackQuery) {
     await ctx.answerCallbackQuery();
@@ -58,9 +54,7 @@ export async function handleMainMenu(ctx: BotContext): Promise<void> {
 }
 
 export async function handleCancel(ctx: BotContext): Promise<void> {
-  ctx.session.flow = null;
-  ctx.session.step = null;
-  ctx.session.draft = {};
+  resetSession(ctx.session);
 
   if (ctx.callbackQuery) {
     await ctx.answerCallbackQuery('Cancelled');
