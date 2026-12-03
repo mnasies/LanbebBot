@@ -1,35 +1,37 @@
-// Data access: user queries (findByTelegramId, createOrUpdate).
-import { getDb } from '../db';
+// Data access: user queries (findByTelegramId, findById, createOrUpdate).
+import type { DbClient } from '../db';
 import type { User } from '../types';
 
-export function findByTelegramId(telegramId: number): User | null {
-  const db = getDb();
-  const row = db.prepare('SELECT * FROM users WHERE telegram_id = ?').get(telegramId) as User | undefined;
-  return row || null;
+export async function findByTelegramId(
+  db: DbClient,
+  telegramId: number
+): Promise<User | null> {
+  return db.get<User>('SELECT * FROM users WHERE telegram_id = ?', [telegramId]);
 }
 
-export function findById(id: number): User | null {
-  const db = getDb();
-  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as User | undefined;
-  return row || null;
+export async function findById(db: DbClient, id: number): Promise<User | null> {
+  return db.get<User>('SELECT * FROM users WHERE id = ?', [id]);
 }
 
-export function createOrUpdate(data: {
-  telegram_id: number;
-  first_name: string;
-  last_name?: string | null;
-  username?: string | null;
-}): User {
-  const db = getDb();
+export async function createOrUpdate(
+  db: DbClient,
+  data: {
+    telegram_id: number;
+    first_name: string;
+    last_name?: string | null;
+    username?: string | null;
+  }
+): Promise<User> {
   const now = new Date().toISOString();
+  const existing = await findByTelegramId(db, data.telegram_id);
 
-  const existing = findByTelegramId(data.telegram_id);
   if (existing) {
-    db.prepare(`
-      UPDATE users
-      SET first_name = ?, last_name = ?, username = ?
-      WHERE id = ?
-    `).run(data.first_name, data.last_name || null, data.username || null, existing.id);
+    await db.run(
+      `UPDATE users
+       SET first_name = ?, last_name = ?, username = ?
+       WHERE id = ?`,
+      [data.first_name, data.last_name || null, data.username || null, existing.id]
+    );
 
     return {
       ...existing,
@@ -39,13 +41,20 @@ export function createOrUpdate(data: {
     };
   }
 
-  const result = db.prepare(`
-    INSERT INTO users (telegram_id, first_name, last_name, username, created_at)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(data.telegram_id, data.first_name, data.last_name || null, data.username || null, now);
+  const result = await db.run(
+    `INSERT INTO users (telegram_id, first_name, last_name, username, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [
+      data.telegram_id,
+      data.first_name,
+      data.last_name || null,
+      data.username || null,
+      now,
+    ]
+  );
 
   return {
-    id: Number(result.lastInsertRowid),
+    id: Number(result.lastRowId),
     telegram_id: data.telegram_id,
     first_name: data.first_name,
     last_name: data.last_name || null,

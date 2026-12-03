@@ -2,98 +2,85 @@
 
 Telegram bot for reading challenges. Members create or join challenges, commit to daily reading targets, log daily pages with optional notes, inspect other members' progress, and track net penalty balances in Ethiopian Birr (ETB).
 
+Runs either **serverless on Cloudflare Workers + D1** (free tier, 24/7 webhook) or **locally via Node.js long-polling + SQLite**.
+
 ## Prerequisites
 
 - Node.js 20+
 - A Telegram bot token from [@BotFather](https://t.me/BotFather)
+- For Cloudflare deployment: a free [Cloudflare account](https://dash.cloudflare.com/) (no credit card required for Workers + D1 free tier)
 
-## Setup
+---
+
+## Option 1: Deploy to Cloudflare Workers + D1 (Recommended, $0/month)
+
+1. **Install dependencies & log in to Wrangler:**
+   ```bash
+   npm install
+   npx wrangler login
+   ```
+2. **Create the D1 database:**
+   ```bash
+   npx wrangler d1 create lanbeb-db
+   ```
+   Copy the `database_id` printed by Wrangler into `wrangler.toml`.
+3. **Apply the schema migration:**
+   ```bash
+   npm run db:migrate:remote
+   ```
+4. **Set secrets:**
+   ```bash
+   npx wrangler secret put BOT_TOKEN
+   # Paste your @BotFather token
+
+   # Optional but recommended (verifies requests come from Telegram):
+   npx wrangler secret put WEBHOOK_SECRET
+   # Enter a random secret string (letters/digits/hyphens/underscores)
+   ```
+5. **Deploy the Worker:**
+   ```bash
+   npm run deploy
+   ```
+   Wrangler outputs your Worker URL, e.g. `https://lanbeb-bot.<your-subdomain>.workers.dev`.
+6. **Register the Telegram webhook (one-time):**
+   ```bash
+   curl -X POST "https://api.telegram.org/bot<YOUR_BOT_TOKEN>/setWebhook" \
+     -H "Content-Type: application/json" \
+     -d '{"url":"https://lanbeb-bot.<your-subdomain>.workers.dev","secret_token":"<YOUR_WEBHOOK_SECRET>"}'
+   ```
+   (Omit `"secret_token"` if you didn't set `WEBHOOK_SECRET`.)
+   Verify health anytime by visiting `https://lanbeb-bot.<your-subdomain>.workers.dev/health`.
+
+### D1 Backups
+```bash
+npx wrangler d1 export lanbeb-db --remote --output=lanbeb-d1-backup.sql
+```
+
+---
+
+## Option 2: Run Locally (Long-Polling + Local SQLite)
 
 ```bash
-git clone git@github.com:mnasie/LanbebBot.git
-cd LanbebBot
 npm install
 cp .env.example .env
 # Edit .env and set BOT_TOKEN=<your-bot-token>
-```
-
-## Run Locally
-
-```bash
 npm start
 ```
 
-The bot uses long-polling — no webhook or public URL is required.
-
-## Database Backup
-
-Lanbeb uses SQLite in WAL mode (`lanbeb.db` by default). Run the WAL-safe online backup script (safe even while the bot is running):
-
+### Local SQLite Backup & Restore
 ```bash
 npm run backup
-# Backups are written to backups/lanbeb-<timestamp>.db
-# Or specify a custom destination:
+# Writes WAL-safe backup to backups/lanbeb-<timestamp>.db
+# Or specify a custom path:
 npm run backup -- /path/to/lanbeb-backup.db
 ```
 
-Alternatively, using the `sqlite3` CLI:
-
-```bash
-sqlite3 lanbeb.db ".backup 'lanbeb-backup.db'"
-```
-
-To restore, stop the bot and copy the backup file back over `lanbeb.db` (removing any stale `lanbeb.db-wal` / `lanbeb.db-shm` files).
-
-## Deployment
-
-### Option 1: systemd (Recommended on Linux VPS)
-
-Create `/etc/systemd/system/lanbeb-bot.service`:
-
-```ini
-[Unit]
-Description=Lanbeb Telegram Bot
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=mnasie
-WorkingDirectory=/home/mnasie/coding/js/lanbeb
-ExecStart=/usr/bin/env npm start
-Restart=always
-RestartSec=5
-Environment=NODE_ENV=production
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Enable and start:
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now lanbeb-bot
-sudo journalctl -u lanbeb-bot -f
-```
-
-### Option 2: pm2
-
-```bash
-npm install -g pm2
-pm2 start npm --name lanbeb-bot -- start
-pm2 save
-pm2 startup
-```
-
-### Option 3: screen
-
-```bash
-screen -S lanbeb-bot
-npm start
-# Detach with Ctrl+A then D; reattach with: screen -r lanbeb-bot
-```
+### VPS Deployment (systemd / pm2 / screen)
+If hosting on a Linux VM with local SQLite instead of Cloudflare:
+- **systemd**: point `ExecStart` to `/usr/bin/env npm start` in `/home/.../lanbeb`.
+- **pm2**: `pm2 start npm --name lanbeb-bot -- start && pm2 save`
+- **screen**: `screen -S lanbeb-bot` then `npm start`
 
 ## Stack
 
-TypeScript (strict) · grammY · better-sqlite3 · dotenv · tsx
+TypeScript (strict) · grammY (`cloudflare-mod` webhooks + long-polling) · Cloudflare D1 / better-sqlite3 · Wrangler · tsx

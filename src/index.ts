@@ -1,16 +1,16 @@
-// Entry point: loads config, initializes DB, starts the bot.
-import { loadConfig } from './config';
-import { getDb, closeDb } from './core/db';
+// Local Node.js entry point: loads config, initializes SQLite DB, starts long-polling.
 import { createBot } from './bot/index';
+import { loadConfig } from './config';
+import { createSqliteDb } from './core/db-sqlite';
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
-  console.log(`[Lanbeb] Loading database at ${cfg.dbPath}...`);
-  getDb(cfg.dbPath);
+  console.log(`[Lanbeb] Loading SQLite database at ${cfg.dbPath}...`);
+  const sqlite = createSqliteDb(cfg.dbPath);
   console.log('[Lanbeb] Database initialized successfully.');
 
   console.log('[Lanbeb] Creating bot instance...');
-  const bot = createBot(cfg.botToken);
+  const bot = createBot(cfg.botToken, sqlite.client);
 
   // Graceful shutdown
   const shutdown = async (signal: string) => {
@@ -20,7 +20,7 @@ async function main(): Promise<void> {
     } catch {
       // ignore if not running
     }
-    closeDb();
+    sqlite.close();
     console.log('[Lanbeb] Database closed. Goodbye!');
     process.exit(0);
   };

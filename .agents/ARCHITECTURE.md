@@ -270,6 +270,9 @@ Handlers check `session.flow` and `session.step` to decide what the user's messa
 | D7 | Date ranges generated in app code  | SQLite lacks `generate_series`; for MVP scale this is fine.            |
 | D8 | Invite links as random tokens      | Simple deep-link: `t.me/bot?start=invite_TOKEN`. No auth complexity.   |
 | D9 | Timestamps in UTC, dates in EAT    | Timestamps are unambiguous; display dates use the challenge timezone.   |
+| D10| Async `DbClient` + D1/SQLite split | `core/` uses a runtime-agnostic async `DbClient` interface (`createD1Db` on Cloudflare Workers, `db-sqlite.ts` for local Node dev/tests) with zero `better-sqlite3` imports in Worker bundle. |
+| D11| D1 persistent `sessions` table     | Workers are stateless across requests; storing grammY sessions in D1 prevents losing mid-flow drafts. |
+| D12| `webhookCallback` (`cloudflare-mod`) | Built into `grammy` (no extra npm dependency); replaces long-polling on Cloudflare Workers while keeping `src/index.ts` for local polling. |
 
 ---
 

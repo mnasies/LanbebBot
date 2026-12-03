@@ -1,6 +1,6 @@
 // Business logic: derive missed days, penalties, and per-pair balances on the fly.
 import { dateRange, dateToEAT, evaluableEndDate } from '../date';
-import { getDb } from '../db';
+import type { DbClient } from '../db';
 import { getById as getChallengeById } from '../models/challenge';
 import { listByMembership as listCommitmentsByMembership } from '../models/commitment';
 import {
@@ -26,22 +26,25 @@ function formatUserDisplayName(user: User): string {
  * Returns YYYY-MM-DD dates in the evaluable window where the member logged
  * fewer total pages than their daily commitment target.
  */
-export function getMissedDays(
+export async function getMissedDays(
+  db: DbClient,
   challengeId: number,
   membershipId: number,
   asOfDate: Date = new Date()
-): string[] {
-  const challenge = getChallengeById(challengeId);
+): Promise<string[]> {
+  const [challenge, membership] = await Promise.all([
+    getChallengeById(db, challengeId),
+    findMembershipById(db, membershipId),
+  ]);
+
   if (!challenge) {
     throw new Error('Challenge not found.');
   }
-
-  const membership = findMembershipById(membershipId);
   if (!membership || membership.challenge_id !== challengeId || membership.status !== 'approved') {
     throw new Error('Approved membership not found for this challenge.');
   }
 
-  const commitments = listCommitmentsByMembership(membershipId);
+  const commitments = await listCommitmentsByMembership(db, membershipId);
   const dailyTarget = commitments.reduce((sum, c) => sum + c.pages_per_day, 0);
   if (dailyTarget <= 0) {
     return [];
@@ -61,18 +64,16 @@ export function getMissedDays(
     return [];
   }
 
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT log_date, COALESCE(SUM(pages_read), 0) AS total
-       FROM reading_logs
-       WHERE membership_id = ? AND log_date >= ? AND log_date <= ?
-       GROUP BY log_date`
-    )
-    .all(membershipId, evalStart, evalEnd) as Array<{ log_date: string; total: number }>;
+  const rows = await db.all<{ log_date: string; total: number }>(
+    `SELECT log_date, COALESCE(SUM(pages_read), 0) AS total
+     FROM reading_logs
+     WHERE membership_id = ? AND log_date >= ? AND log_date <= ?
+     GROUP BY log_date`,
+    [membershipId, evalStart, evalEnd]
+  );
 
   const totalsByDate = new Map<string, number>(
-    rows.map((r) => [r.log_date, r.total])
+    rows.map((r) => [r.log_date, Number(r.total)])
   );
 
   const missed: string[] = [];
@@ -88,23 +89,26 @@ export function getMissedDays(
 /**
  * Computes per-pair net penalty balances for a specific user in a challenge.
  */
-export function getBalances(
+export async function getBalances(
+  db: DbClient,
   challengeId: number,
   userId: number,
   asOfDate: Date = new Date()
-): UserChallengeBalances | null {
-  const challenge = getChallengeById(challengeId);
-  if (!challenge) {
+): Promise<UserChallengeBalances | null> {
+  const [challenge, myMembership] = await Promise.all([
+    getChallengeById(db, challengeId),
+    findByChallengeAndUser(db, challengeId, userId),
+  ]);
+
+  if (!challenge || !myMembership || myMembership.status !== 'approved') {
     return null;
   }
 
-  const myMembership = findByChallengeAndUser(challengeId, userId);
-  if (!myMembership || myMembership.status !== 'approved') {
-    return null;
-  }
-
-  const myMissedCount = getMissedDays(challengeId, myMembership.id, asOfDate).length;
-  const approvedMemberships = listByChallenge(challengeId, 'approved');
+  const [myMissedDays, approvedMemberships] = await Promise.all([
+    getMissedDays(db, challengeId, myMembership.id, asOfDate),
+    listByChallenge(db, challengeId, 'approved'),
+  ]);
+  const myMissedCount = myMissedDays.length;
 
   const memberBalances: MemberBalance[] = [];
   let totalOwedByMe = 0;
@@ -115,19 +119,16 @@ export function getBalances(
       continue;
     }
 
-    const otherUser = findUserById(otherMembership.user_id);
+    const [otherUser, otherMissedDays] = await Promise.all([
+      findUserById(db, otherMembership.user_id),
+      getMissedDays(db, challengeId, otherMembership.id, asOfDate),
+    ]);
     if (!otherUser) {
       continue;
     }
 
-    const otherMissedCount = getMissedDays(
-      challengeId,
-      otherMembership.id,
-      asOfDate
-    ).length;
-
     const owedToOther = myMissedCount * challenge.penalty_birr;
-    const owedFromOther = otherMissedCount * challenge.penalty_birr;
+    const owedFromOther = otherMissedDays.length * challenge.penalty_birr;
     const net = owedToOther - owedFromOther;
 
     if (net > 0) {
@@ -159,41 +160,37 @@ export function getBalances(
 /**
  * Computes balances for a user across all active or ended challenges they belong to.
  */
-export function getUserBalances(
+export async function getUserBalances(
+  db: DbClient,
   userId: number,
   asOfDate: Date = new Date()
-): UserChallengeBalances[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT c.id
-       FROM memberships m
-       JOIN challenges c ON c.id = m.challenge_id
-       WHERE m.user_id = ? AND m.status = 'approved' AND c.status IN ('active', 'ended')
-       ORDER BY c.created_at DESC, c.id DESC`
-    )
-    .all(userId) as Array<{ id: number }>;
+): Promise<UserChallengeBalances[]> {
+  const rows = await db.all<{ id: number }>(
+    `SELECT c.id
+     FROM memberships m
+     JOIN challenges c ON c.id = m.challenge_id
+     WHERE m.user_id = ? AND m.status = 'approved' AND c.status IN ('active', 'ended')
+     ORDER BY c.created_at DESC, c.id DESC`,
+    [userId]
+  );
 
-  const balances: UserChallengeBalances[] = [];
-  for (const row of rows) {
-    const b = getBalances(row.id, userId, asOfDate);
-    if (b) {
-      balances.push(b);
-    }
-  }
-  return balances;
+  const balances = await Promise.all(
+    rows.map((row) => getBalances(db, row.id, userId, asOfDate))
+  );
+  return balances.filter((b): b is UserChallengeBalances => b !== null);
 }
 
-export function getChallengeMembershipPairs(
+export async function getChallengeMembershipPairs(
+  db: DbClient,
   challengeId: number
-): Array<{ challenge: Challenge; membership: Membership; user: User }> {
-  const challenge = getChallengeById(challengeId);
+): Promise<Array<{ challenge: Challenge; membership: Membership; user: User }>> {
+  const challenge = await getChallengeById(db, challengeId);
   if (!challenge) return [];
 
-  const memberships = listByChallenge(challengeId, 'approved');
+  const memberships = await listByChallenge(db, challengeId, 'approved');
   const out: Array<{ challenge: Challenge; membership: Membership; user: User }> = [];
   for (const membership of memberships) {
-    const user = findUserById(membership.user_id);
+    const user = await findUserById(db, membership.user_id);
     if (user) {
       out.push({ challenge, membership, user });
     }

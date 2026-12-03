@@ -1,6 +1,6 @@
 // Business logic: log/edit reading, check daily targets, and view member progress.
 import { isValidDateString, todayEAT } from '../date';
-import { getDb } from '../db';
+import type { DbClient } from '../db';
 import { getById as getChallengeById } from '../models/challenge';
 import {
   listByMembership as listCommitmentsByMembership,
@@ -82,22 +82,21 @@ export interface MemberReadingDetails {
   recentLogs: MemberReadingLogView[];
 }
 
-export function listApprovedChallengesForUser(
+export async function listApprovedChallengesForUser(
+  db: DbClient,
   userId: number
-): ChallengeMembershipItem[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT
-        c.id AS c_id, c.owner_id, c.name, c.description, c.penalty_birr,
-        c.start_date, c.end_date, c.grace_period_days, c.visibility, c.status, c.created_at AS c_created_at,
-        m.id AS m_id, m.challenge_id, m.user_id, m.status AS m_status, m.joined_at, m.created_at AS m_created_at
-       FROM memberships m
-       JOIN challenges c ON c.id = m.challenge_id
-       WHERE m.user_id = ? AND m.status = 'approved' AND c.status = 'active'
-       ORDER BY c.created_at DESC, c.id DESC`
-    )
-    .all(userId) as Array<Record<string, unknown>>;
+): Promise<ChallengeMembershipItem[]> {
+  const rows = await db.all<Record<string, unknown>>(
+    `SELECT
+      c.id AS c_id, c.owner_id, c.name, c.description, c.penalty_birr,
+      c.start_date, c.end_date, c.grace_period_days, c.visibility, c.status, c.created_at AS c_created_at,
+      m.id AS m_id, m.challenge_id, m.user_id, m.status AS m_status, m.joined_at, m.created_at AS m_created_at
+     FROM memberships m
+     JOIN challenges c ON c.id = m.challenge_id
+     WHERE m.user_id = ? AND m.status = 'approved' AND c.status = 'active'
+     ORDER BY c.created_at DESC, c.id DESC`,
+    [userId]
+  );
 
   return rows.map((row) => ({
     challenge: {
@@ -124,8 +123,11 @@ export function listApprovedChallengesForUser(
   }));
 }
 
-export function logReading(input: LogReadingInput): LogReadingResult {
-  const challenge = getChallengeById(input.challengeId);
+export async function logReading(
+  db: DbClient,
+  input: LogReadingInput
+): Promise<LogReadingResult> {
+  const challenge = await getChallengeById(db, input.challengeId);
   if (!challenge) {
     throw new Error('Challenge not found.');
   }
@@ -133,7 +135,7 @@ export function logReading(input: LogReadingInput): LogReadingResult {
     throw new Error(`Cannot log reading for a ${challenge.status} challenge.`);
   }
 
-  const membership = findByChallengeAndUser(input.challengeId, input.userId);
+  const membership = await findByChallengeAndUser(db, input.challengeId, input.userId);
   if (!membership || membership.status !== 'approved') {
     throw new Error('You must be an approved member of this challenge to log reading.');
   }
@@ -156,14 +158,14 @@ export function logReading(input: LogReadingInput): LogReadingResult {
     throw new Error('Pages read must be a non-negative whole number.');
   }
 
-  const commitments = listCommitmentsByMembership(membership.id);
+  const commitments = await listCommitmentsByMembership(db, membership.id);
   const commitment = commitments.find((c) => c.id === input.commitmentId);
   if (!commitment) {
     throw new Error('Selected book commitment does not belong to your membership.');
   }
 
-  const existing = getByKey(membership.id, input.commitmentId, input.logDate);
-  const log = upsert({
+  const existing = await getByKey(db, membership.id, input.commitmentId, input.logDate);
+  const log = await upsert(db, {
     membershipId: membership.id,
     commitmentId: input.commitmentId,
     logDate: input.logDate,
@@ -171,7 +173,7 @@ export function logReading(input: LogReadingInput): LogReadingResult {
     note: input.note,
   });
 
-  const logsOnDate = getByMembershipAndDate(membership.id, input.logDate);
+  const logsOnDate = await getByMembershipAndDate(db, membership.id, input.logDate);
   const totalPagesOnDate = logsOnDate.reduce((sum, item) => sum + item.pages_read, 0);
   const dailyTarget = commitments.reduce((sum, item) => sum + item.pages_per_day, 0);
 
@@ -184,51 +186,53 @@ export function logReading(input: LogReadingInput): LogReadingResult {
   };
 }
 
-export function setInitialCommitmentsForApprovedMember(
+export async function setInitialCommitmentsForApprovedMember(
+  db: DbClient,
   challengeId: number,
   userId: number,
   items: CommitmentInput[]
-): { ok: true; commitments: Commitment[] } | { ok: false; reasons: string[] } {
-  const membership = findByChallengeAndUser(challengeId, userId);
+): Promise<{ ok: true; commitments: Commitment[] } | { ok: false; reasons: string[] }> {
+  const membership = await findByChallengeAndUser(db, challengeId, userId);
   if (!membership || membership.status !== 'approved') {
     return { ok: false, reasons: ['You are not an approved member of this challenge.'] };
   }
-  const existing = listCommitmentsByMembership(membership.id);
+  const existing = await listCommitmentsByMembership(db, membership.id);
   if (existing.length > 0) {
     return { ok: false, reasons: ['Commitments are already set for this challenge.'] };
   }
 
-  const rules = getChallengeRules(challengeId);
+  const rules = await getChallengeRules(db, challengeId);
   const validation = validateCommitments(rules, items);
   if (!validation.valid) {
     return { ok: false, reasons: validation.reasons };
   }
 
-  const created = replaceForMembership(membership.id, items);
+  const created = await replaceForMembership(db, membership.id, items);
   return { ok: true, commitments: created };
 }
 
-export function listChallengeMembersProgress(
+export async function listChallengeMembersProgress(
+  db: DbClient,
   challengeId: number
-): MemberProgressSummary[] {
-  const memberships = listByChallenge(challengeId, 'approved');
+): Promise<MemberProgressSummary[]> {
+  const memberships = await listByChallenge(db, challengeId, 'approved');
   const today = todayEAT();
   const result: MemberProgressSummary[] = [];
 
   for (const membership of memberships) {
-    const user = findUserById(membership.user_id);
+    const user = await findUserById(db, membership.user_id);
     if (!user) continue;
 
-    const commitments = listCommitmentsByMembership(membership.id);
+    const commitments = await listCommitmentsByMembership(db, membership.id);
     const dailyTarget = commitments.reduce((sum, c) => sum + c.pages_per_day, 0);
-    const totalPagesLogged = commitments.reduce(
-      (sum, c) => sum + sumPagesByCommitment(c.id),
-      0
-    );
-    const todayPagesLogged = getByMembershipAndDate(membership.id, today).reduce(
-      (sum, l) => sum + l.pages_read,
-      0
-    );
+
+    const [commitmentTotals, todayLogs] = await Promise.all([
+      Promise.all(commitments.map((c) => sumPagesByCommitment(db, c.id))),
+      getByMembershipAndDate(db, membership.id, today),
+    ]);
+
+    const totalPagesLogged = commitmentTotals.reduce((sum, n) => sum + n, 0);
+    const todayPagesLogged = todayLogs.reduce((sum, l) => sum + l.pages_read, 0);
 
     result.push({
       membership,
@@ -243,36 +247,40 @@ export function listChallengeMembersProgress(
   return result;
 }
 
-export function getMemberReadingDetails(
+export async function getMemberReadingDetails(
+  db: DbClient,
   challengeId: number,
   membershipId: number,
   logLimit = 15
-): MemberReadingDetails | null {
-  const challenge = getChallengeById(challengeId);
+): Promise<MemberReadingDetails | null> {
+  const challenge = await getChallengeById(db, challengeId);
   if (!challenge) return null;
 
-  const membership = findMembershipById(membershipId);
+  const membership = await findMembershipById(db, membershipId);
   if (!membership || membership.challenge_id !== challengeId || membership.status !== 'approved') {
     return null;
   }
 
-  const user = findUserById(membership.user_id);
+  const user = await findUserById(db, membership.user_id);
   if (!user) return null;
 
-  const commitments = listCommitmentsByMembership(membership.id);
+  const commitments = await listCommitmentsByMembership(db, membership.id);
   const bookTitleById = new Map<number, string>(
     commitments.map((c) => [c.id, c.book_title])
   );
   const dailyTarget = commitments.reduce((sum, c) => sum + c.pages_per_day, 0);
 
   const today = todayEAT();
-  const todayPagesLogged = getByMembershipAndDate(membership.id, today).reduce(
-    (sum, l) => sum + l.pages_read,
-    0
-  );
+  const [todayLogs, logs, commitmentTotals] = await Promise.all([
+    getByMembershipAndDate(db, membership.id, today),
+    listLogsByMembership(db, membership.id, logLimit),
+    Promise.all(commitments.map((c) => sumPagesByCommitment(db, c.id))),
+  ]);
 
-  const bookProgress: BookProgress[] = commitments.map((commitment) => {
-    const totalPagesLogged = sumPagesByCommitment(commitment.id);
+  const todayPagesLogged = todayLogs.reduce((sum, l) => sum + l.pages_read, 0);
+
+  const bookProgress: BookProgress[] = commitments.map((commitment, idx) => {
+    const totalPagesLogged = commitmentTotals[idx] ?? 0;
     const percentComplete = Math.min(
       100,
       Math.round((totalPagesLogged / commitment.total_pages) * 100)
@@ -284,7 +292,6 @@ export function getMemberReadingDetails(
     };
   });
 
-  const logs = listLogsByMembership(membership.id, logLimit);
   const recentLogs: MemberReadingLogView[] = logs.map((log) => ({
     log,
     bookTitle: bookTitleById.get(log.commitment_id) ?? 'Book',

@@ -1,5 +1,6 @@
 // Handler: browse public challenges, join commitment flow, and owner approval.
 import type { Bot, NextFunction } from 'grammy';
+import type { DbClient } from '../../core/db';
 import { countPublic, getById as getChallengeById, listPublic } from '../../core/models/challenge';
 import { listByMembership, type CommitmentInput } from '../../core/models/commitment';
 import { findByChallengeAndUser, listByChallenge } from '../../core/models/membership';
@@ -38,11 +39,16 @@ import {
 
 const PAGE_SIZE = 5;
 
-async function showBrowsePage(ctx: BotContext, page: number, useEdit: boolean): Promise<void> {
-  const total = countPublic();
+async function showBrowsePage(
+  ctx: BotContext,
+  db: DbClient,
+  page: number,
+  useEdit: boolean
+): Promise<void> {
+  const total = await countPublic(db);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.max(0, Math.min(page, totalPages - 1));
-  const challenges = listPublic(PAGE_SIZE, safePage * PAGE_SIZE);
+  const challenges = await listPublic(db, PAGE_SIZE, safePage * PAGE_SIZE);
 
   const text =
     challenges.length > 0
@@ -61,19 +67,26 @@ async function showBrowsePage(ctx: BotContext, page: number, useEdit: boolean): 
   }
 }
 
-async function showJoinChallengeDetail(ctx: BotContext, challengeId: number, useEdit = true): Promise<void> {
+async function showJoinChallengeDetail(
+  ctx: BotContext,
+  db: DbClient,
+  challengeId: number,
+  useEdit = true
+): Promise<void> {
   await safeAnswerCallback(ctx);
 
-  const user = ensureUser(ctx);
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
-  const details = getChallengeDetails(challengeId);
+  const details = await getChallengeDetails(db, challengeId);
   if (!details) {
-    await ctx.reply('Challenge not found.', { reply_markup: backToMenuKeyboard() });
+    await safeEditMessageText(ctx, 'Challenge not found.', {
+      reply_markup: backToMenuKeyboard(),
+    });
     return;
   }
 
-  const membership = findByChallengeAndUser(challengeId, user.id);
+  const membership = await findByChallengeAndUser(db, challengeId, user.id);
   let statusNote = '';
   let canRequestJoin = details.challenge.status === 'active';
 
@@ -100,13 +113,17 @@ async function showJoinChallengeDetail(ctx: BotContext, challengeId: number, use
   }
 }
 
-async function promptBookTitle(ctx: BotContext, useEdit = false): Promise<void> {
+async function promptBookTitle(
+  ctx: BotContext,
+  db: DbClient,
+  useEdit = false
+): Promise<void> {
   const count = ctx.session.draft.commitments?.length ?? 0;
   ctx.session.step = 'enter_book_title';
   ctx.session.draft.currentBook = {};
 
   const challengeId = ctx.session.draft.challengeId;
-  const rules = challengeId ? getChallengeRules(challengeId) : [];
+  const rules = challengeId ? await getChallengeRules(db, challengeId) : [];
   const rulesHeader =
     count === 0 && rules.length > 0
       ? `*Challenge Rules:*\n${formatRulesList(rules)}\n\n`
@@ -156,11 +173,19 @@ async function promptPagesPerDay(ctx: BotContext): Promise<void> {
   );
 }
 
-async function showCommitmentsReview(ctx: BotContext, useEdit = false): Promise<void> {
+async function showCommitmentsReview(
+  ctx: BotContext,
+  db: DbClient,
+  useEdit = false
+): Promise<void> {
   ctx.session.step = 'review_commitments';
   const challengeId = ctx.session.draft.challengeId;
-  const challenge = challengeId ? getChallengeById(challengeId) : null;
-  const rules = challengeId ? getChallengeRules(challengeId) : [];
+  const [challenge, rules] = challengeId
+    ? await Promise.all([
+        getChallengeById(db, challengeId),
+        getChallengeRules(db, challengeId),
+      ])
+    : [null, []];
   const commitments = ctx.session.draft.commitments ?? [];
   const isSetup = ctx.session.draft.mode === 'initial_setup';
   const validation = validateCommitments(rules, commitments);
@@ -182,27 +207,30 @@ async function showCommitmentsReview(ctx: BotContext, useEdit = false): Promise<
   }
 }
 
-async function startJoinFlow(ctx: BotContext, challengeId: number): Promise<void> {
-  const user = ensureUser(ctx);
+async function startJoinFlow(
+  ctx: BotContext,
+  db: DbClient,
+  challengeId: number
+): Promise<void> {
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
-  const challenge = getChallengeById(challengeId);
+  const challenge = await getChallengeById(db, challengeId);
   if (!challenge || challenge.status !== 'active') {
-    await ctx.answerCallbackQuery('Challenge is not available to join.');
+    await safeAnswerCallback(ctx, 'Challenge is not available to join.');
     return;
   }
 
-  const existing = findByChallengeAndUser(challengeId, user.id);
+  const existing = await findByChallengeAndUser(db, challengeId, user.id);
   if (existing?.status === 'approved') {
-    await ctx.answerCallbackQuery('You are already a member!');
+    await safeAnswerCallback(ctx, 'You are already a member!');
     return;
   }
   if (existing?.status === 'pending') {
-    await ctx.answerCallbackQuery('Your join request is already pending.');
+    await safeAnswerCallback(ctx, 'Your join request is already pending.');
     return;
   }
 
-  // Preserve invite token if user came from /start invite_TOKEN
   const inviteToken =
     typeof ctx.session.draft.inviteToken === 'string'
       ? ctx.session.draft.inviteToken
@@ -219,19 +247,24 @@ async function startJoinFlow(ctx: BotContext, challengeId: number): Promise<void
   };
 
   await safeAnswerCallback(ctx);
-  await promptBookTitle(ctx, true);
+  await promptBookTitle(ctx, db, true);
 }
 
-async function startInitialBooksSetup(ctx: BotContext, challengeId: number): Promise<void> {
-  const user = ensureUser(ctx);
+async function startInitialBooksSetup(
+  ctx: BotContext,
+  db: DbClient,
+  challengeId: number
+): Promise<void> {
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
-  const membership = findByChallengeAndUser(challengeId, user.id);
+  const membership = await findByChallengeAndUser(db, challengeId, user.id);
   if (!membership || membership.status !== 'approved') {
     await safeAnswerCallback(ctx, 'You must be an approved member first.');
     return;
   }
-  if (listByMembership(membership.id).length > 0) {
+  const existingCommitments = await listByMembership(db, membership.id);
+  if (existingCommitments.length > 0) {
     await safeAnswerCallback(ctx, 'Your books are already set up.');
     return;
   }
@@ -246,11 +279,11 @@ async function startInitialBooksSetup(ctx: BotContext, challengeId: number): Pro
   };
 
   await safeAnswerCallback(ctx);
-  await promptBookTitle(ctx, true);
+  await promptBookTitle(ctx, db, true);
 }
 
-async function handleJoinSubmit(ctx: BotContext): Promise<void> {
-  const user = ensureUser(ctx);
+async function handleJoinSubmit(ctx: BotContext, db: DbClient): Promise<void> {
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
   if (ctx.session.flow !== 'join_challenge' || !ctx.session.draft.challengeId) {
@@ -263,7 +296,12 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
   const isSetup = ctx.session.draft.mode === 'initial_setup';
 
   if (isSetup) {
-    const setupRes = setInitialCommitmentsForApprovedMember(challengeId, user.id, commitments);
+    const setupRes = await setInitialCommitmentsForApprovedMember(
+      db,
+      challengeId,
+      user.id,
+      commitments
+    );
     if (!setupRes.ok) {
       await safeAnswerCallback(ctx, 'Commitment does not meet rules.');
       const reasonsText = setupRes.reasons.map((r) => `• ${escapeMarkdown(r)}`).join('\n');
@@ -277,7 +315,7 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
       return;
     }
 
-    const challenge = getChallengeById(challengeId);
+    const challenge = await getChallengeById(db, challengeId);
     resetSession(ctx.session);
     await safeAnswerCallback(ctx, 'Books saved!');
     await safeEditMessageText(
@@ -293,7 +331,13 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
       ? ctx.session.draft.inviteToken
       : undefined;
 
-  const result = submitJoinRequest(challengeId, user.id, commitments, inviteToken);
+  const result = await submitJoinRequest(
+    db,
+    challengeId,
+    user.id,
+    commitments,
+    inviteToken
+  );
   if (!result.ok) {
     await safeAnswerCallback(ctx, 'Commitment does not meet rules.');
     const reasonsText = result.reasons.map((r) => `• ${escapeMarkdown(r)}`).join('\n');
@@ -307,7 +351,7 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
     return;
   }
 
-  const challenge = getChallengeById(challengeId);
+  const challenge = await getChallengeById(db, challengeId);
   resetSession(ctx.session);
   await safeAnswerCallback(ctx, 'Join request sent!');
 
@@ -318,9 +362,8 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
     { parse_mode: 'Markdown', reply_markup: backToMenuKeyboard() }
   );
 
-  // Notify challenge owner
   if (challenge) {
-    const owner = findUserById(challenge.owner_id);
+    const owner = await findUserById(db, challenge.owner_id);
     if (owner && owner.telegram_id !== user.telegram_id) {
       try {
         await ctx.api.sendMessage(
@@ -340,18 +383,20 @@ async function handleJoinSubmit(ctx: BotContext): Promise<void> {
 
 async function handleOwnerDecision(
   ctx: BotContext,
+  db: DbClient,
   membershipId: number,
   decision: 'approved' | 'rejected'
 ): Promise<void> {
-  const owner = ensureUser(ctx);
+  const owner = await ensureUser(ctx, db);
   if (!owner) return;
 
   try {
-    const res = reviewJoinRequest(membershipId, owner.id, decision);
+    const res = await reviewJoinRequest(db, membershipId, owner.id, decision);
     const label = decision === 'approved' ? '✅ Approved' : '❌ Rejected';
-    await ctx.answerCallbackQuery(label);
+    await safeAnswerCallback(ctx, label);
 
-    await ctx.editMessageText(
+    await safeEditMessageText(
+      ctx,
       `${formatOwnerJoinNotification(res.challenge.name, res.applicant, res.commitments)}\n\n*Decision:* ${label}`,
       { parse_mode: 'Markdown' }
     );
@@ -372,22 +417,26 @@ async function handleOwnerDecision(
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unable to review request.';
-    await ctx.answerCallbackQuery(msg);
+    await safeAnswerCallback(ctx, msg);
   }
 }
 
-async function handlePendingList(ctx: BotContext, challengeId: number): Promise<void> {
-  const owner = ensureUser(ctx);
+async function handlePendingList(
+  ctx: BotContext,
+  db: DbClient,
+  challengeId: number
+): Promise<void> {
+  const owner = await ensureUser(ctx, db);
   if (!owner) return;
 
-  const challenge = getChallengeById(challengeId);
+  const challenge = await getChallengeById(db, challengeId);
   if (!challenge || challenge.owner_id !== owner.id) {
-    await ctx.answerCallbackQuery('Only the challenge owner can view pending requests.');
+    await safeAnswerCallback(ctx, 'Only the challenge owner can view pending requests.');
     return;
   }
 
-  const pending = listByChallenge(challengeId, 'pending');
-  await ctx.answerCallbackQuery();
+  const pending = await listByChallenge(db, challengeId, 'pending');
+  await safeAnswerCallback(ctx);
 
   if (pending.length === 0) {
     await ctx.reply(`No pending join requests for *${escapeMarkdown(challenge.name)}*.`, {
@@ -398,8 +447,10 @@ async function handlePendingList(ctx: BotContext, challengeId: number): Promise<
   }
 
   for (const membership of pending) {
-    const applicant = findUserById(membership.user_id);
-    const commitments = listByMembership(membership.id);
+    const [applicant, commitments] = await Promise.all([
+      findUserById(db, membership.user_id),
+      listByMembership(db, membership.id),
+    ]);
     await ctx.reply(
       formatOwnerJoinNotification(challenge.name, applicant, commitments),
       {
@@ -410,7 +461,11 @@ async function handlePendingList(ctx: BotContext, challengeId: number): Promise<
   }
 }
 
-async function handleJoinText(ctx: BotContext, next: NextFunction): Promise<void> {
+async function handleJoinText(
+  ctx: BotContext,
+  db: DbClient,
+  next: NextFunction
+): Promise<void> {
   if (ctx.session.flow !== 'join_challenge') {
     await next();
     return;
@@ -477,7 +532,7 @@ async function handleJoinText(ctx: BotContext, next: NextFunction): Promise<void
         return;
       }
       if (!currentBook.bookTitle || !currentBook.totalPages) {
-        await promptBookTitle(ctx);
+        await promptBookTitle(ctx, db);
         return;
       }
 
@@ -489,7 +544,7 @@ async function handleJoinText(ctx: BotContext, next: NextFunction): Promise<void
       };
       ctx.session.draft.commitments = [...(ctx.session.draft.commitments ?? []), commitment];
       ctx.session.draft.currentBook = {};
-      await showCommitmentsReview(ctx);
+      await showCommitmentsReview(ctx, db);
       return;
     }
 
@@ -500,78 +555,78 @@ async function handleJoinText(ctx: BotContext, next: NextFunction): Promise<void
   }
 }
 
-export function registerJoinHandlers(bot: Bot<BotContext>): void {
+export function registerJoinHandlers(bot: Bot<BotContext>, db: DbClient): void {
   bot.callbackQuery('menu_browse_challenges', async (ctx) => {
-    await ctx.answerCallbackQuery();
-    await showBrowsePage(ctx, 0, true);
+    await safeAnswerCallback(ctx);
+    await showBrowsePage(ctx, db, 0, true);
   });
 
   bot.callbackQuery(/^browse_page:(\d+)$/, async (ctx) => {
-    await ctx.answerCallbackQuery();
-    await showBrowsePage(ctx, Number(ctx.match[1]), true);
+    await safeAnswerCallback(ctx);
+    await showBrowsePage(ctx, db, Number(ctx.match[1]), true);
   });
 
   bot.callbackQuery(/^join_view:(\d+)$/, async (ctx) => {
-    await showJoinChallengeDetail(ctx, Number(ctx.match[1]));
+    await showJoinChallengeDetail(ctx, db, Number(ctx.match[1]));
   });
 
   bot.callbackQuery(/^join_start:(\d+)$/, async (ctx) => {
-    await startJoinFlow(ctx, Number(ctx.match[1]));
+    await startJoinFlow(ctx, db, Number(ctx.match[1]));
   });
 
   bot.callbackQuery(/^join_setup_books:(\d+)$/, async (ctx) => {
-    await startInitialBooksSetup(ctx, Number(ctx.match[1]));
+    await startInitialBooksSetup(ctx, db, Number(ctx.match[1]));
   });
 
   bot.callbackQuery('join_skip_author', async (ctx) => {
     if (ctx.session.flow !== 'join_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Please start again.');
+      await safeAnswerCallback(ctx, 'Session expired. Please start again.');
       return;
     }
     if (ctx.session.draft.currentBook) {
       ctx.session.draft.currentBook.bookAuthor = null;
     }
-    await ctx.answerCallbackQuery();
+    await safeAnswerCallback(ctx);
     await promptTotalPages(ctx, true);
   });
 
   bot.callbackQuery('join_add_book', async (ctx) => {
     if (ctx.session.flow !== 'join_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Please start again.');
+      await safeAnswerCallback(ctx, 'Session expired. Please start again.');
       return;
     }
-    await ctx.answerCallbackQuery();
-    await promptBookTitle(ctx, true);
+    await safeAnswerCallback(ctx);
+    await promptBookTitle(ctx, db, true);
   });
 
   bot.callbackQuery('join_remove_last', async (ctx) => {
     if (ctx.session.flow !== 'join_challenge') {
-      await ctx.answerCallbackQuery('Session expired. Please start again.');
+      await safeAnswerCallback(ctx, 'Session expired. Please start again.');
       return;
     }
     const list = ctx.session.draft.commitments ?? [];
     if (list.length > 0) {
       ctx.session.draft.commitments = list.slice(0, -1);
-      await ctx.answerCallbackQuery('Removed last book.');
+      await safeAnswerCallback(ctx, 'Removed last book.');
     } else {
-      await ctx.answerCallbackQuery('No books to remove.');
+      await safeAnswerCallback(ctx, 'No books to remove.');
     }
-    await showCommitmentsReview(ctx, true);
+    await showCommitmentsReview(ctx, db, true);
   });
 
-  bot.callbackQuery('join_submit', handleJoinSubmit);
+  bot.callbackQuery('join_submit', (ctx) => handleJoinSubmit(ctx, db));
 
   bot.callbackQuery(/^join_approve:(\d+)$/, async (ctx) => {
-    await handleOwnerDecision(ctx, Number(ctx.match[1]), 'approved');
+    await handleOwnerDecision(ctx, db, Number(ctx.match[1]), 'approved');
   });
 
   bot.callbackQuery(/^join_reject:(\d+)$/, async (ctx) => {
-    await handleOwnerDecision(ctx, Number(ctx.match[1]), 'rejected');
+    await handleOwnerDecision(ctx, db, Number(ctx.match[1]), 'rejected');
   });
 
   bot.callbackQuery(/^join_pending_list:(\d+)$/, async (ctx) => {
-    await handlePendingList(ctx, Number(ctx.match[1]));
+    await handlePendingList(ctx, db, Number(ctx.match[1]));
   });
 
-  bot.on('message:text', handleJoinText);
+  bot.on('message:text', (ctx, next) => handleJoinText(ctx, db, next));
 }

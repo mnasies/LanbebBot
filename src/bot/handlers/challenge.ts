@@ -1,6 +1,7 @@
 // Handler: create challenge multi-step flow, challenge viewing, and invite links.
 import type { Bot, NextFunction } from 'grammy';
 import { addDays, isValidDateString, todayEAT } from '../../core/date';
+import type { DbClient } from '../../core/db';
 import { listByMembership as listCommitmentsByMembership } from '../../core/models/commitment';
 import {
   findByChallengeAndUser,
@@ -144,17 +145,22 @@ export async function startCreateChallenge(ctx: BotContext): Promise<void> {
   const text =
     `➕ *Step 1/6: Challenge Name*\n\n` +
     `Send a name for your reading challenge (2–100 characters, e.g., _December Reading Sprint_):`;
-  const opts = { parse_mode: 'Markdown' as const, reply_markup: cancelKeyboard() };
-  await safeEditMessageText(ctx, text, opts);
+  await safeEditMessageText(ctx, text, {
+    parse_mode: 'Markdown',
+    reply_markup: cancelKeyboard(),
+  });
 }
 
-export async function handleMyChallenges(ctx: BotContext): Promise<void> {
+export async function handleMyChallenges(
+  ctx: BotContext,
+  db: DbClient
+): Promise<void> {
   await safeAnswerCallback(ctx);
 
-  const user = ensureUser(ctx);
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
-  const challenges = listChallengesForUser(user.id);
+  const challenges = await listChallengesForUser(db, user.id);
   const text =
     challenges.length > 0
       ? `📚 *My Challenges*\n\nSelect a challenge to view details or manage invites:`
@@ -166,13 +172,17 @@ export async function handleMyChallenges(ctx: BotContext): Promise<void> {
   });
 }
 
-export async function handleViewChallenge(ctx: BotContext, challengeId: number): Promise<void> {
+export async function handleViewChallenge(
+  ctx: BotContext,
+  db: DbClient,
+  challengeId: number
+): Promise<void> {
   await safeAnswerCallback(ctx);
 
-  const user = ensureUser(ctx);
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
-  const details = getChallengeDetails(challengeId);
+  const details = await getChallengeDetails(db, challengeId);
   if (!details) {
     await safeEditMessageText(ctx, 'Challenge not found.', {
       reply_markup: backToMenuKeyboard(),
@@ -181,28 +191,37 @@ export async function handleViewChallenge(ctx: BotContext, challengeId: number):
   }
 
   const isOwner = details.challenge.owner_id === user.id;
-  const pendingCount = isOwner ? listByChallenge(challengeId, 'pending').length : 0;
-  const membership = findByChallengeAndUser(challengeId, user.id);
-  const needsInitialBooks =
-    membership?.status === 'approved' &&
-    listCommitmentsByMembership(membership.id).length === 0;
+  const [pendingList, membership] = await Promise.all([
+    isOwner ? listByChallenge(db, challengeId, 'pending') : Promise.resolve([]),
+    findByChallengeAndUser(db, challengeId, user.id),
+  ]);
+
+  let needsInitialBooks = false;
+  if (membership?.status === 'approved') {
+    const commitments = await listCommitmentsByMembership(db, membership.id);
+    needsInitialBooks = commitments.length === 0;
+  }
 
   await safeEditMessageText(ctx, formatChallengeSummary(details), {
     parse_mode: 'Markdown',
     reply_markup: challengeDetailKeyboard(
       challengeId,
       isOwner,
-      pendingCount,
+      pendingList.length,
       needsInitialBooks
     ),
   });
 }
 
-export async function handleGenerateInvite(ctx: BotContext, challengeId: number): Promise<void> {
-  const user = ensureUser(ctx);
+export async function handleGenerateInvite(
+  ctx: BotContext,
+  db: DbClient,
+  challengeId: number
+): Promise<void> {
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
-  const details = getChallengeDetails(challengeId);
+  const details = await getChallengeDetails(db, challengeId);
   if (!details) {
     await safeAnswerCallback(ctx, 'Challenge not found.');
     return;
@@ -215,7 +234,7 @@ export async function handleGenerateInvite(ctx: BotContext, challengeId: number)
 
   await safeAnswerCallback(ctx, 'Invite link generated!');
 
-  const invite = createInviteLink(challengeId, user.id);
+  const invite = await createInviteLink(db, challengeId, user.id);
   const botUsername = ctx.me.username;
   const inviteUrl = `https://t.me/${botUsername}?start=invite_${invite.token}`;
 
@@ -225,8 +244,12 @@ export async function handleGenerateInvite(ctx: BotContext, challengeId: number)
   });
 }
 
-export async function handleInviteStart(ctx: BotContext, token: string): Promise<void> {
-  const result = lookupInviteToken(token);
+export async function handleInviteStart(
+  ctx: BotContext,
+  db: DbClient,
+  token: string
+): Promise<void> {
+  const result = await lookupInviteToken(db, token);
 
   if (result.status === 'not_found') {
     resetSession(ctx.session);
@@ -252,10 +275,10 @@ export async function handleInviteStart(ctx: BotContext, token: string): Promise
     return;
   }
 
-  const user = ensureUser(ctx);
+  const user = await ensureUser(ctx, db);
   const { details } = result;
   const existingMembership = user
-    ? findByChallengeAndUser(details.challenge.id, user.id)
+    ? await findByChallengeAndUser(db, details.challenge.id, user.id)
     : null;
 
   let statusNote = '';
@@ -276,8 +299,8 @@ export async function handleInviteStart(ctx: BotContext, token: string): Promise
   });
 }
 
-async function handleCreateConfirm(ctx: BotContext): Promise<void> {
-  const user = ensureUser(ctx);
+async function handleCreateConfirm(ctx: BotContext, db: DbClient): Promise<void> {
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
   const { draft } = ctx.session;
@@ -293,7 +316,7 @@ async function handleCreateConfirm(ctx: BotContext): Promise<void> {
     return;
   }
 
-  const challenge = createChallenge({
+  const challenge = await createChallenge(db, {
     ownerId: user.id,
     name: draft.name,
     penaltyBirr: draft.penalty_birr,
@@ -316,13 +339,13 @@ async function handleCreateConfirm(ctx: BotContext): Promise<void> {
     });
   }
   if (ruleInputs.length > 0) {
-    addRules(challenge.id, ruleInputs);
+    await addRules(db, challenge.id, ruleInputs);
   }
 
   resetSession(ctx.session);
   await safeAnswerCallback(ctx, 'Challenge created!');
 
-  const details = getChallengeDetails(challenge.id);
+  const details = await getChallengeDetails(db, challenge.id);
   const summary = details
     ? formatChallengeSummary(details)
     : `📚 *${escapeMarkdown(challenge.name)}*`;
@@ -448,16 +471,19 @@ async function handleCreateText(ctx: BotContext, next: NextFunction): Promise<vo
   }
 }
 
-export function registerChallengeHandlers(bot: Bot<BotContext>): void {
+export function registerChallengeHandlers(
+  bot: Bot<BotContext>,
+  db: DbClient
+): void {
   bot.callbackQuery('menu_create_challenge', startCreateChallenge);
-  bot.callbackQuery('menu_my_challenges', handleMyChallenges);
+  bot.callbackQuery('menu_my_challenges', (ctx) => handleMyChallenges(ctx, db));
 
   bot.callbackQuery(/^challenge_view:(\d+)$/, async (ctx) => {
-    await handleViewChallenge(ctx, Number(ctx.match[1]));
+    await handleViewChallenge(ctx, db, Number(ctx.match[1]));
   });
 
   bot.callbackQuery(/^challenge_invite:(\d+)$/, async (ctx) => {
-    await handleGenerateInvite(ctx, Number(ctx.match[1]));
+    await handleGenerateInvite(ctx, db, Number(ctx.match[1]));
   });
 
   bot.callbackQuery(/^create_penalty:(\d+)$/, async (ctx) => {
@@ -552,7 +578,7 @@ export function registerChallengeHandlers(bot: Bot<BotContext>): void {
     await promptConfirmStep(ctx, true);
   });
 
-  bot.callbackQuery('create_confirm', handleCreateConfirm);
+  bot.callbackQuery('create_confirm', (ctx) => handleCreateConfirm(ctx, db));
 
   bot.on('message:text', handleCreateText);
 }

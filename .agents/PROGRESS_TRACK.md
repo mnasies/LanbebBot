@@ -63,6 +63,16 @@
 - [x] 7.6 Final doc review
 - [x] 7.7 Commit and push
 
+## Stage 8 — Cloudflare Workers + D1 Migration ✅
+
+- [x] 8.1 `migrations/0001_init.sql` & `.agents/` plan updates
+- [x] 8.2 Async `DbClient` (`core/db.ts`) & SQLite adapter (`core/db-sqlite.ts`)
+- [x] 8.3 Async `core/models/*` & `core/services/*` (Web Crypto + `db.batch`)
+- [x] 8.4 D1 session adapter & async bot handlers
+- [x] 8.5 `src/worker.ts`, `wrangler.toml`, & deploy/backup docs
+- [x] 8.6 Full verification (typecheck, SQLite e2e, Worker + D1 mock)
+- [x] 8.7 Commit and push
+
 ---
 
 ## Decisions / Notes Log
@@ -77,3 +87,4 @@
 | 2026-12-02 | Stage 5 complete: reading-log upsert model, reading-log & member progress service, multi-step log/edit reading flow, initial owner book setup, and member reading viewer. |
 | 2026-12-02 | Stage 6 complete: EAT `dateRange`/`evaluableEndDate`, dynamic missed-day & per-pair net balance derivation, balance summary/challenge handlers, 4 hand-checked scenarios + edit-recalculation verified. |
 | 2026-12-02 | Stage 7 complete: input sanitization & bounds validation, safe message edit/callback helpers, global `bot.catch` error handler, empty/single-member/zero-penalty/future-start edge cases, WAL-safe `scripts/backup.ts`, and deployment docs in `README.md`. |
+| 2026-12-03 | Stage 8 complete: migrated `core/` to async `DbClient` (Cloudflare D1 + local `better-sqlite3` adapter), added `migrations/0001_init.sql` with D1 `sessions` table, `createDbSessionStorage`, `src/worker.ts` (`cloudflare-mod` webhook), `wrangler.toml`, and verified with `tsc`, `esbuild --conditions=workerd`, and D1/Worker e2e tests. |

@@ -92,3 +92,17 @@ Each stage is broken into small tasks with acceptance criteria (AC) and manual t
 | 7.5 | Deploy notes in README: systemd / pm2 / screen instructions | README has deployment section | Read README |
 | 7.6 | Final review: all docs up to date, PROGRESS_TRACK complete | Everything consistent | Read all .agents/ docs |
 | 7.7 | Commit and push | Clean commit, all stages done | `git log`, `gh repo view` |
+
+---
+
+## Stage 8 — Cloudflare Workers + D1 Migration
+
+| Task | Description | AC | Manual Test |
+|------|-------------|-----|-------------|
+| 8.1 | Update docs (`ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`, `PROGRESS_TRACK.md`) and add `migrations/0001_init.sql` (including `sessions` table) | Migration SQL covers all tables & indexes | Inspect SQL against `core/db.ts` schema |
+| 8.2 | Refactor `core/db.ts` to async `DbClient` + `createD1Db`, and extract `better-sqlite3` adapter into `core/db-sqlite.ts` | Zero Node-only imports in `core/db.ts`; `DbClient` supports query/run/batch | Typecheck passes |
+| 8.3 | Convert `core/models/*` and `core/services/*` to accept `DbClient`, use `async`/`await`, `db.batch()`, and Web Crypto tokens | All `core/` logic is async and Worker-compatible | Run core unit/integration tests |
+| 8.4 | Implement D1 `StorageAdapter` in `bot/session.ts` and update `bot/index.ts` + `bot/handlers/*` to await `core/` & pass `db` | Sessions persist across separate bot instances | Multi-instance bot flow test passes |
+| 8.5 | Add `src/worker.ts` (`webhookCallback` `'cloudflare-mod'`), `wrangler.toml`, and update `src/index.ts`, `package.json`, `README.md` | Worker compiles & handles Telegram webhook `POST` + `/health` | Test `worker.fetch` with mock D1 & secret token |
+| 8.6 | Run full verification suite (`npm run typecheck`, SQLite `DbClient` e2e test, Worker D1 mock test) | All checks pass with exit code 0 | Run verification suite |
+| 8.7 | Update `PROGRESS_TRACK.md`, commit, and push | Clean commit | `git log` |

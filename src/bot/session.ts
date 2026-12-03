@@ -1,5 +1,6 @@
-// Session type definition and storage configuration.
-import type { Context, SessionFlavor } from 'grammy';
+// Session type definition and D1/SQLite persistent storage adapter.
+import type { Context, SessionFlavor, StorageAdapter } from 'grammy';
+import type { DbClient } from '../core/db';
 import type { CommitmentInput } from '../core/models/commitment';
 
 export interface ChallengeRuleDraft {
@@ -67,6 +68,39 @@ export function resetSession(session: SessionData): void {
   session.flow = null;
   session.step = null;
   session.draft = {};
+}
+
+export function createDbSessionStorage(db: DbClient): StorageAdapter<SessionData> {
+  return {
+    async read(key: string): Promise<SessionData | undefined> {
+      const row = await db.get<{ value: string }>(
+        'SELECT value FROM sessions WHERE key = ?',
+        [key]
+      );
+      if (!row) return undefined;
+      try {
+        return JSON.parse(row.value) as SessionData;
+      } catch {
+        return undefined;
+      }
+    },
+
+    async write(key: string, value: SessionData): Promise<void> {
+      const now = new Date().toISOString();
+      await db.run(
+        `INSERT INTO sessions (key, value, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value = excluded.value,
+           updated_at = excluded.updated_at`,
+        [key, JSON.stringify(value), now]
+      );
+    },
+
+    async delete(key: string): Promise<void> {
+      await db.run('DELETE FROM sessions WHERE key = ?', [key]);
+    },
+  };
 }
 
 export type BotContext = Context & SessionFlavor<SessionData>;

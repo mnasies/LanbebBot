@@ -1,5 +1,6 @@
 // Bot instance creation, middleware registration, fallback, and global error handling.
-import { Bot, session } from 'grammy';
+import { Bot, session, type BotConfig } from 'grammy';
+import type { DbClient } from '../core/db';
 import { registerBalanceHandlers } from './handlers/balance';
 import { registerChallengeHandlers } from './handlers/challenge';
 import { registerJoinHandlers } from './handlers/join';
@@ -11,36 +12,52 @@ import {
   safeAnswerCallback,
 } from './handlers/start';
 import { cancelKeyboard, mainMenuKeyboard } from './keyboards';
-import { initialSession, type BotContext } from './session';
+import {
+  createDbSessionStorage,
+  initialSession,
+  type BotContext,
+} from './session';
 
-export function createBot(token: string): Bot<BotContext> {
-  const bot = new Bot<BotContext>(token);
+export interface CreateBotOptions {
+  botInfo?: BotConfig<BotContext>['botInfo'];
+}
 
-  // In-memory session middleware
+export function createBot(
+  token: string,
+  db: DbClient,
+  options?: CreateBotOptions
+): Bot<BotContext> {
+  const bot = new Bot<BotContext>(
+    token,
+    options?.botInfo ? { botInfo: options.botInfo } : undefined
+  );
+
+  // Persistent D1/SQLite session middleware (stateless-safe for Cloudflare Workers)
   bot.use(
     session({
       initial: initialSession,
+      storage: createDbSessionStorage(db),
     })
   );
 
   // Global /start command
-  bot.command('start', handleStart);
+  bot.command('start', (ctx) => handleStart(ctx, db));
 
   // Menu navigation callbacks
   bot.callbackQuery('menu_main', handleMainMenu);
   bot.callbackQuery('flow_cancel', handleCancel);
 
   // Stage 3: challenge creation, viewing, invite links
-  registerChallengeHandlers(bot);
+  registerChallengeHandlers(bot, db);
 
   // Stage 4: browse challenges, join flow, owner approval
-  registerJoinHandlers(bot);
+  registerJoinHandlers(bot, db);
 
   // Stage 5: log reading and view members' reading
-  registerLogHandlers(bot);
+  registerLogHandlers(bot, db);
 
   // Stage 6: view penalty balances
-  registerBalanceHandlers(bot);
+  registerBalanceHandlers(bot, db);
 
   // Fallback for unexpected messages or stale callbacks
   bot.on('callback_query:data', async (ctx) => {

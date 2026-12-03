@@ -6,7 +6,11 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "backup": "tsx scripts/backup.ts"
+    "backup": "tsx scripts/backup.ts",
+    "dev:worker": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "db:migrate:local": "npx wrangler d1 migrations apply lanbeb-db --local",
+    "db:migrate:remote": "npx wrangler d1 migrations apply lanbeb-db --remote"
   },
   "keywords": [
     "telegram",

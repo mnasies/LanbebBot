@@ -1,10 +1,9 @@
 // Business logic: validate commitments against challenge rules and handle join requests.
 import { isValidDateString } from '../date';
-import { getDb } from '../db';
+import type { DbClient, DbStatementSpec } from '../db';
 import { getById as getChallengeById } from '../models/challenge';
 import {
   listByMembership,
-  replaceForMembership,
   type CommitmentInput,
 } from '../models/commitment';
 import {
@@ -165,13 +164,14 @@ export function validateCommitments(
 /**
  * Validates commitments and creates a pending membership request (plus commitments).
  */
-export function submitJoinRequest(
+export async function submitJoinRequest(
+  db: DbClient,
   challengeId: number,
   userId: number,
   commitments: CommitmentInput[],
   inviteToken?: string
-): JoinRequestResult {
-  const challenge = getChallengeById(challengeId);
+): Promise<JoinRequestResult> {
+  const challenge = await getChallengeById(db, challengeId);
   if (!challenge) {
     return { ok: false, error: 'Challenge not found.', reasons: ['Challenge not found.'] };
   }
@@ -183,7 +183,7 @@ export function submitJoinRequest(
     };
   }
 
-  const existing = findByChallengeAndUser(challengeId, userId);
+  const existing = await findByChallengeAndUser(db, challengeId, userId);
   if (existing?.status === 'approved') {
     return {
       ok: false,
@@ -199,7 +199,7 @@ export function submitJoinRequest(
     };
   }
 
-  const rules = getChallengeRules(challengeId);
+  const rules = await getChallengeRules(db, challengeId);
   const validation = validateCommitments(rules, commitments);
   if (!validation.valid) {
     return {
@@ -209,22 +209,41 @@ export function submitJoinRequest(
     };
   }
 
-  const db = getDb();
-  const tx = db.transaction((): { membership: Membership; created: Commitment[] } => {
-    const membership = createOrResetPending(challengeId, userId);
-    const created = replaceForMembership(membership.id, commitments);
+  const membership = await createOrResetPending(db, challengeId, userId);
+  const now = new Date().toISOString();
 
-    if (inviteToken?.trim()) {
-      db.prepare(
-        `UPDATE invite_links SET use_count = use_count + 1
-         WHERE token = ? AND challenge_id = ?`
-      ).run(inviteToken.trim(), challengeId);
-    }
+  const statements: DbStatementSpec[] = [
+    { sql: 'DELETE FROM commitments WHERE membership_id = ?', params: [membership.id] },
+  ];
 
-    return { membership, created };
-  });
+  for (const item of commitments) {
+    statements.push({
+      sql: `INSERT INTO commitments (
+        membership_id, book_title, book_author, total_pages, pages_per_day, target_end_date, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      params: [
+        membership.id,
+        item.bookTitle.trim(),
+        item.bookAuthor?.trim() || null,
+        item.totalPages,
+        item.pagesPerDay,
+        item.targetEndDate ?? null,
+        now,
+      ],
+    });
+  }
 
-  const { membership, created } = tx();
+  if (inviteToken?.trim()) {
+    statements.push({
+      sql: `UPDATE invite_links SET use_count = use_count + 1
+            WHERE token = ? AND challenge_id = ?`,
+      params: [inviteToken.trim(), challengeId],
+    });
+  }
+
+  await db.batch(statements);
+  const created = await listByMembership(db, membership.id);
+
   return {
     ok: true,
     membership,
@@ -236,17 +255,18 @@ export function submitJoinRequest(
 /**
  * Allows the challenge owner to approve or reject a pending membership request.
  */
-export function reviewJoinRequest(
+export async function reviewJoinRequest(
+  db: DbClient,
   membershipId: number,
   reviewerUserId: number,
   decision: 'approved' | 'rejected'
-): ReviewJoinResult {
-  const membership = findMembershipById(membershipId);
+): Promise<ReviewJoinResult> {
+  const membership = await findMembershipById(db, membershipId);
   if (!membership) {
     throw new Error('Membership request not found.');
   }
 
-  const challenge = getChallengeById(membership.challenge_id);
+  const challenge = await getChallengeById(db, membership.challenge_id);
   if (!challenge) {
     throw new Error('Challenge not found.');
   }
@@ -257,13 +277,15 @@ export function reviewJoinRequest(
     throw new Error(`This request has already been ${membership.status}.`);
   }
 
-  const updated = updateStatus(membershipId, decision);
+  const updated = await updateStatus(db, membershipId, decision);
   if (!updated) {
     throw new Error('Failed to update membership status.');
   }
 
-  const applicant = findUserById(membership.user_id);
-  const commitments = listByMembership(membership.id);
+  const [applicant, commitments] = await Promise.all([
+    findUserById(db, membership.user_id),
+    listByMembership(db, membership.id),
+  ]);
 
   return {
     membership: updated,

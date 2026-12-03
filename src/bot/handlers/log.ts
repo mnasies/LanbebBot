@@ -1,6 +1,7 @@
 // Handler: log reading flow (day selection, pages, note, editing) and viewing members' reading.
 import type { Bot, NextFunction } from 'grammy';
 import { addDays, isValidDateString, todayEAT } from '../../core/date';
+import type { DbClient } from '../../core/db';
 import { getById as getChallengeById } from '../../core/models/challenge';
 import { listByMembership as listCommitmentsByMembership } from '../../core/models/commitment';
 import { findByChallengeAndUser } from '../../core/models/membership';
@@ -39,14 +40,14 @@ import {
   sanitizeText,
 } from './start';
 
-async function startLogReading(ctx: BotContext): Promise<void> {
+async function startLogReading(ctx: BotContext, db: DbClient): Promise<void> {
   await safeAnswerCallback(ctx);
 
-  const user = ensureUser(ctx);
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
   resetSession(ctx.session);
-  const items = listApprovedChallengesForUser(user.id);
+  const items = await listApprovedChallengesForUser(db, user.id);
 
   if (items.length === 0) {
     const text =
@@ -70,19 +71,22 @@ async function startLogReading(ctx: BotContext): Promise<void> {
 
 async function handleSelectChallenge(
   ctx: BotContext,
+  db: DbClient,
   challengeId: number
 ): Promise<void> {
-  const user = ensureUser(ctx);
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
-  const challenge = getChallengeById(challengeId);
-  const membership = findByChallengeAndUser(challengeId, user.id);
+  const [challenge, membership] = await Promise.all([
+    getChallengeById(db, challengeId),
+    findByChallengeAndUser(db, challengeId, user.id),
+  ]);
   if (!challenge || challenge.status !== 'active' || !membership || membership.status !== 'approved') {
-    await ctx.answerCallbackQuery('You are not an approved member of this active challenge.');
+    await safeAnswerCallback(ctx, 'You are not an approved member of this active challenge.');
     return;
   }
 
-  const commitments = listCommitmentsByMembership(membership.id);
+  const commitments = await listCommitmentsByMembership(db, membership.id);
   await safeAnswerCallback(ctx);
 
   const today = todayEAT();
@@ -147,8 +151,8 @@ async function promptDateStep(ctx: BotContext, useEdit: boolean): Promise<void> 
     reply_markup: logSelectDateKeyboard(today, yesterday, twoDaysAgo),
   };
 
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
@@ -156,6 +160,7 @@ async function promptDateStep(ctx: BotContext, useEdit: boolean): Promise<void> 
 
 async function validateAndSetDate(
   ctx: BotContext,
+  db: DbClient,
   logDate: string,
   useEdit: boolean
 ): Promise<void> {
@@ -171,7 +176,7 @@ async function validateAndSetDate(
     return;
   }
 
-  const challenge = getChallengeById(challengeId);
+  const challenge = await getChallengeById(db, challengeId);
   if (!challenge) {
     resetSession(ctx.session);
     await ctx.reply('Challenge not found.', { reply_markup: backToMenuKeyboard() });
@@ -221,7 +226,7 @@ async function validateAndSetDate(
     return;
   }
 
-  const existing = getByKey(membershipId, commitmentId, logDate);
+  const existing = await getByKey(db, membershipId, commitmentId, logDate);
   ctx.session.draft.logDate = logDate;
   ctx.session.draft.existingPages = existing ? existing.pages_read : null;
   ctx.session.step = 'enter_pages';
@@ -236,8 +241,8 @@ async function validateAndSetDate(
     existingHint;
 
   const opts = { parse_mode: 'Markdown' as const, reply_markup: cancelKeyboard() };
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
@@ -251,25 +256,29 @@ async function promptNoteStep(ctx: BotContext): Promise<void> {
   );
 }
 
-async function promptConfirmStep(ctx: BotContext, useEdit: boolean): Promise<void> {
+async function promptConfirmStep(
+  ctx: BotContext,
+  db: DbClient,
+  useEdit: boolean
+): Promise<void> {
   ctx.session.step = 'confirm';
   const challengeId = ctx.session.draft.challengeId;
-  const challenge = challengeId ? getChallengeById(challengeId) : null;
+  const challenge = challengeId ? await getChallengeById(db, challengeId) : null;
   const text = formatLogDraftSummary(challenge?.name ?? 'Challenge', ctx.session.draft);
   const opts = {
     parse_mode: 'Markdown' as const,
     reply_markup: logConfirmKeyboard(),
   };
 
-  if (useEdit && ctx.callbackQuery) {
-    await ctx.editMessageText(text, opts);
+  if (useEdit) {
+    await safeEditMessageText(ctx, text, opts);
   } else {
     await ctx.reply(text, opts);
   }
 }
 
-async function handleLogConfirm(ctx: BotContext): Promise<void> {
-  const user = ensureUser(ctx);
+async function handleLogConfirm(ctx: BotContext, db: DbClient): Promise<void> {
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
   const { challengeId, commitmentId, bookTitle, logDate, pagesRead, note } =
@@ -281,21 +290,23 @@ async function handleLogConfirm(ctx: BotContext): Promise<void> {
     !logDate ||
     pagesRead === undefined
   ) {
-    await ctx.answerCallbackQuery('Session expired. Please start again.');
+    await safeAnswerCallback(ctx, 'Session expired. Please start again.');
     resetSession(ctx.session);
     return;
   }
 
   try {
-    const result = logReading({
-      userId: user.id,
-      challengeId,
-      commitmentId,
-      logDate,
-      pagesRead,
-      note: note ?? null,
-    });
-    const challenge = getChallengeById(challengeId);
+    const [result, challenge] = await Promise.all([
+      logReading(db, {
+        userId: user.id,
+        challengeId,
+        commitmentId,
+        logDate,
+        pagesRead,
+        note: note ?? null,
+      }),
+      getChallengeById(db, challengeId),
+    ]);
     resetSession(ctx.session);
     await safeAnswerCallback(ctx, 'Reading log saved!');
 
@@ -320,24 +331,30 @@ async function handleLogConfirm(ctx: BotContext): Promise<void> {
   }
 }
 
-async function handleMembersList(ctx: BotContext, challengeId: number): Promise<void> {
-  const user = ensureUser(ctx);
+async function handleMembersList(
+  ctx: BotContext,
+  db: DbClient,
+  challengeId: number
+): Promise<void> {
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
-  const challenge = getChallengeById(challengeId);
+  const [challenge, membership] = await Promise.all([
+    getChallengeById(db, challengeId),
+    findByChallengeAndUser(db, challengeId, user.id),
+  ]);
   if (!challenge) {
-    await ctx.answerCallbackQuery('Challenge not found.');
+    await safeAnswerCallback(ctx, 'Challenge not found.');
     return;
   }
 
-  const membership = findByChallengeAndUser(challengeId, user.id);
   if (!membership || membership.status !== 'approved') {
-    await ctx.answerCallbackQuery('Only approved members can view member reading logs.');
+    await safeAnswerCallback(ctx, 'Only approved members can view member reading logs.');
     return;
   }
 
   await safeAnswerCallback(ctx);
-  const members = listChallengeMembersProgress(challengeId);
+  const members = await listChallengeMembersProgress(db, challengeId);
 
   const text =
     `👥 *Members — ${escapeMarkdown(challenge.name)}*\n\n` +
@@ -351,19 +368,20 @@ async function handleMembersList(ctx: BotContext, challengeId: number): Promise<
 
 async function handleMemberReading(
   ctx: BotContext,
+  db: DbClient,
   challengeId: number,
   membershipId: number
 ): Promise<void> {
-  const user = ensureUser(ctx);
+  const user = await ensureUser(ctx, db);
   if (!user) return;
 
-  const viewerMembership = findByChallengeAndUser(challengeId, user.id);
+  const viewerMembership = await findByChallengeAndUser(db, challengeId, user.id);
   if (!viewerMembership || viewerMembership.status !== 'approved') {
     await safeAnswerCallback(ctx, 'Only approved members can view member reading logs.');
     return;
   }
 
-  const details = getMemberReadingDetails(challengeId, membershipId);
+  const details = await getMemberReadingDetails(db, challengeId, membershipId);
   if (!details) {
     await safeAnswerCallback(ctx, 'Member not found.');
     return;
@@ -376,7 +394,11 @@ async function handleMemberReading(
   });
 }
 
-async function handleLogText(ctx: BotContext, next: NextFunction): Promise<void> {
+async function handleLogText(
+  ctx: BotContext,
+  db: DbClient,
+  next: NextFunction
+): Promise<void> {
   if (ctx.session.flow !== 'log_reading') {
     await next();
     return;
@@ -396,7 +418,7 @@ async function handleLogText(ctx: BotContext, next: NextFunction): Promise<void>
 
   switch (ctx.session.step) {
     case 'select_date': {
-      await validateAndSetDate(ctx, text, false);
+      await validateAndSetDate(ctx, db, text, false);
       return;
     }
 
@@ -421,7 +443,7 @@ async function handleLogText(ctx: BotContext, next: NextFunction): Promise<void>
         return;
       }
       ctx.session.draft.note = text || null;
-      await promptConfirmStep(ctx, false);
+      await promptConfirmStep(ctx, db, false);
       return;
     }
 
@@ -432,65 +454,73 @@ async function handleLogText(ctx: BotContext, next: NextFunction): Promise<void>
   }
 }
 
-export function registerLogHandlers(bot: Bot<BotContext>): void {
-  bot.callbackQuery('menu_log_reading', startLogReading);
+export function registerLogHandlers(bot: Bot<BotContext>, db: DbClient): void {
+  bot.callbackQuery('menu_log_reading', (ctx) => startLogReading(ctx, db));
 
   bot.callbackQuery(/^log_ch:(\d+)$/, async (ctx) => {
-    await handleSelectChallenge(ctx, Number(ctx.match[1]));
+    await handleSelectChallenge(ctx, db, Number(ctx.match[1]));
   });
 
   bot.callbackQuery(/^log_book:(\d+)$/, async (ctx) => {
     if (ctx.session.flow !== 'log_reading' || !ctx.session.draft.membershipId) {
-      await ctx.answerCallbackQuery('Session expired. Please start again.');
+      await safeAnswerCallback(ctx, 'Session expired. Please start again.');
       return;
     }
     const commitmentId = Number(ctx.match[1]);
-    const commitments = listCommitmentsByMembership(ctx.session.draft.membershipId);
+    const commitments = await listCommitmentsByMembership(
+      db,
+      ctx.session.draft.membershipId
+    );
     const chosen = commitments.find((c) => c.id === commitmentId);
     if (!chosen) {
-      await ctx.answerCallbackQuery('Book commitment not found.');
+      await safeAnswerCallback(ctx, 'Book commitment not found.');
       return;
     }
 
     ctx.session.draft.commitmentId = chosen.id;
     ctx.session.draft.bookTitle = chosen.book_title;
-    await ctx.answerCallbackQuery();
+    await safeAnswerCallback(ctx);
     await promptDateStep(ctx, true);
   });
 
   bot.callbackQuery(/^log_date:(\d{4}-\d{2}-\d{2})$/, async (ctx) => {
     if (ctx.session.flow !== 'log_reading') {
-      await ctx.answerCallbackQuery('Session expired. Please start again.');
+      await safeAnswerCallback(ctx, 'Session expired. Please start again.');
       return;
     }
     const logDate = ctx.match[1];
     if (!logDate) {
-      await ctx.answerCallbackQuery('Invalid date.');
+      await safeAnswerCallback(ctx, 'Invalid date.');
       return;
     }
-    await ctx.answerCallbackQuery();
-    await validateAndSetDate(ctx, logDate, true);
+    await safeAnswerCallback(ctx);
+    await validateAndSetDate(ctx, db, logDate, true);
   });
 
   bot.callbackQuery('log_skip_note', async (ctx) => {
     if (ctx.session.flow !== 'log_reading') {
-      await ctx.answerCallbackQuery('Session expired. Please start again.');
+      await safeAnswerCallback(ctx, 'Session expired. Please start again.');
       return;
     }
     ctx.session.draft.note = null;
-    await ctx.answerCallbackQuery();
-    await promptConfirmStep(ctx, true);
+    await safeAnswerCallback(ctx);
+    await promptConfirmStep(ctx, db, true);
   });
 
-  bot.callbackQuery('log_confirm', handleLogConfirm);
+  bot.callbackQuery('log_confirm', (ctx) => handleLogConfirm(ctx, db));
 
   bot.callbackQuery(/^members_list:(\d+)$/, async (ctx) => {
-    await handleMembersList(ctx, Number(ctx.match[1]));
+    await handleMembersList(ctx, db, Number(ctx.match[1]));
   });
 
   bot.callbackQuery(/^member_reading:(\d+):(\d+)$/, async (ctx) => {
-    await handleMemberReading(ctx, Number(ctx.match[1]), Number(ctx.match[2]));
+    await handleMemberReading(
+      ctx,
+      db,
+      Number(ctx.match[1]),
+      Number(ctx.match[2])
+    );
   });
 
-  bot.on('message:text', handleLogText);
+  bot.on('message:text', (ctx, next) => handleLogText(ctx, db, next));
 }
