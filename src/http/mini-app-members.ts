@@ -1,0 +1,43 @@
+import { formatUserLabel } from '../bot/format';
+import type { DbClient } from '../core/db';
+import { findByChallengeAndUser } from '../core/models/membership';
+import { getMemberReadingDetails, listChallengeMembersProgress } from '../core/services/reading-log';
+
+export function memberRoute(path: string): { challengeId: number; membershipId?: number } | null {
+  const [, challenge, member] = /^\/api\/challenges\/(\d+)\/members(?:\/(\d+))?$/.exec(path) ?? [];
+  const challengeId = Number(challenge);
+  if (!Number.isSafeInteger(challengeId) || challengeId < 1) return null;
+  if (member === undefined) return { challengeId };
+  const membershipId = Number(member);
+  return Number.isSafeInteger(membershipId) && membershipId > 0 ? { challengeId, membershipId } : null;
+}
+
+export async function memberProgress(
+  db: DbClient, userId: number, { challengeId, membershipId }: NonNullable<ReturnType<typeof memberRoute>>,
+) {
+  const viewer = await findByChallengeAndUser(db, challengeId, userId);
+  if (viewer?.status !== 'approved') return null;
+  if (membershipId === undefined) {
+    const items = await listChallengeMembersProgress(db, challengeId);
+    return { members: items.map((item) => ({
+      id: item.membership.id, name: formatUserLabel(item.user),
+      dailyTarget: item.dailyTarget, todayPagesLogged: item.todayPagesLogged,
+    })) };
+  }
+
+  const item = await getMemberReadingDetails(db, challengeId, membershipId);
+  if (!item) return null;
+  return {
+    name: formatUserLabel(item.user),
+    dailyTarget: item.dailyTarget,
+    todayPagesLogged: item.todayPagesLogged,
+    books: item.bookProgress.map((book) => ({
+      title: book.commitment.book_title, totalPages: book.commitment.total_pages,
+      pagesPerDay: book.commitment.pages_per_day,
+      pagesLogged: book.totalPagesLogged, percentComplete: book.percentComplete,
+    })),
+    recentLogs: item.recentLogs.map(({ log, bookTitle }) => ({
+      bookTitle, date: log.log_date, pagesRead: log.pages_read, note: log.note,
+    })),
+  };
+}

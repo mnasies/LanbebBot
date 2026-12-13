@@ -79,3 +79,17 @@ export interface MiniAppSavedLog {
   dailyTarget: number;
   targetMet: boolean;
 }
+
+export interface MiniAppMemberProgress {
+  members: Array<{ id: number; name: string; dailyTarget: number; todayPagesLogged: number }>;
+}
+
+export interface MiniAppMemberDetails {
+  name: string;
+  dailyTarget: number;
+  todayPagesLogged: number;
+  books: Array<{
+    title: string; totalPages: number; pagesPerDay: number; pagesLogged: number; percentComplete: number;
+  }>;
+  recentLogs: Array<MiniAppLogEntry & { bookTitle: string; date: string }>;
+}

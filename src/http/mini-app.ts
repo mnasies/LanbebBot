@@ -5,6 +5,7 @@ import { runChallengeAction, type Action } from './mini-app-actions';
 import { issueMiniAppSession, readMiniAppSession, verifyTelegramLaunch } from './mini-app-auth';
 import { challengeDetail, invitePreview, myChallenges, publicChallenges } from './mini-app-challenges';
 import { loggingRoute, runLogging } from './mini-app-logging';
+import { memberProgress, memberRoute } from './mini-app-members';
 
 export interface MiniAppOptions {
   db: DbClient;
@@ -85,8 +86,9 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
   const challengeId = /^\/api\/challenges\/(\d+)$/.exec(path)?.[1];
   const challengeWrite = challengeAction(path, request.method);
   const logging = loggingRoute(path);
+  const member = memberRoute(path);
   const isPost = path === '/api/session' || path === '/api/invites/preview';
-  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId);
+  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member);
   if (!isPost && !isGet && !challengeWrite && !logging) return json({ error: 'not_found' }, 404);
   const allow = logging?.allow ?? challengeWrite?.allow ?? (isPost ? 'POST' : 'GET');
   if (!allow.split(', ').includes(request.method)) return json({ error: 'method_not_allowed' }, 405, allow);
@@ -112,6 +114,11 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
       const body = request.method === 'PUT' ? await readBody(request, maxFormRequestBytes) : null;
       const result = await runLogging(options.db, user.id, logging, request.method, body);
       return json(result.data, result.status);
+    }
+
+    if (member) {
+      const result = await memberProgress(options.db, user.id, member);
+      return result ? json(result) : json({ error: 'not_found' }, 404);
     }
 
     if (challengeWrite) {
