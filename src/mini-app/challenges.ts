@@ -1,7 +1,9 @@
 import type {
   ChallengeRole, MiniAppChallengeDetails, MiniAppChallengeList, MiniAppChallengeSummary,
-  MiniAppError, MiniAppPublicPage,
+  MiniAppError, MiniAppJoinRequest, MiniAppPublicPage,
 } from './contracts';
+import { booksForm, challengeForm } from './challenge-forms.js';
+import { button, element } from './dom.js';
 
 const roles: Record<ChallengeRole, string> = {
   owner: 'Owner',
@@ -11,22 +13,6 @@ const roles: Record<ChallengeRole, string> = {
 };
 
 const statuses = { active: 'Active', paused: 'Paused', ended: 'Ended' };
-
-function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K, className?: string, content?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (content !== undefined) node.textContent = content;
-  return node;
-}
-
-function button(label: string, click: () => void, className?: string): HTMLButtonElement {
-  const node = element('button', className, label);
-  node.type = 'button';
-  node.addEventListener('click', click);
-  return node;
-}
 
 function visibility(item: MiniAppChallengeSummary): string {
   return item.visibility === 'public' ? 'Public' : 'Private';
@@ -58,9 +44,26 @@ function ruleLabel(rule: MiniAppChallengeDetails['rules'][number]): string {
 }
 
 class RequestError extends Error {
-  constructor(readonly code: MiniAppError['error']) {
+  constructor(readonly code: MiniAppError['error'], readonly details?: string[]) {
     super(code);
   }
+}
+
+function requestMessages(error: unknown): string[] {
+  const messages: Partial<Record<MiniAppError['error'], string>> = {
+    invalid_session: 'Close Lanbeb and reopen it from Telegram to sign in.',
+    invalid_invite: 'This invite link is invalid or no longer exists.',
+    expired_invite: 'This invite link has expired.',
+    exhausted_invite: 'This invite link has reached its maximum number of uses.',
+    not_found: 'This challenge or request is unavailable.',
+    invalid_field: 'Check the form values and try again.',
+    not_pending: 'This request was already reviewed.',
+  };
+  if (error instanceof RequestError) {
+    if (error.details?.length) return error.details;
+    return [messages[error.code] ?? 'Could not complete this action. Try again.'];
+  }
+  return ['Could not complete this action. Try again.'];
 }
 
 export function showChallenges(token: string, closeApp?: () => void): void {
@@ -77,9 +80,15 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     const response = await fetch(path, { ...init, headers });
     if (!response.ok) {
       const failure = await response.json() as MiniAppError;
-      throw new RequestError(failure.error);
+      throw new RequestError(failure.error, failure.reasons);
     }
     return await response.json() as T;
+  }
+
+  function post<T>(path: string, data: unknown = {}): Promise<T> {
+    return request<T>(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+    });
   }
 
   function select(tab?: 'mine' | 'browse') {
@@ -87,15 +96,22 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     browseTab.setAttribute('aria-pressed', String(tab === 'browse'));
   }
 
-  async function show<T>(
-    title: string, load: () => Promise<T>, render: (data: T, heading: HTMLElement) => void, back?: () => void,
-  ) {
-    const requestId = ++currentRequest;
+  function page(title: string, back?: () => void) {
+    const id = ++currentRequest;
     const header = element('div', 'page-heading');
     if (back) header.append(button('← Back', back, 'back-button'));
     const heading = element('h2', undefined, title);
     header.append(heading);
-    panel.replaceChildren(header, element('p', 'notice', 'Loading…'));
+    panel.replaceChildren(header);
+    panel.setAttribute('aria-busy', 'false');
+    return { id, header, heading };
+  }
+
+  async function show<T>(
+    title: string, load: () => Promise<T>, render: (data: T, heading: HTMLElement) => void, back?: () => void,
+  ) {
+    const { id: requestId, header, heading } = page(title, back);
+    panel.append(element('p', 'notice', 'Loading…'));
     panel.setAttribute('aria-busy', 'true');
     try {
       const data = await load();
@@ -104,21 +120,124 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       render(data, heading);
     } catch (error) {
       if (requestId !== currentRequest) return;
-      const messages: Partial<Record<MiniAppError['error'], string>> = {
-        invalid_session: 'Close Lanbeb and reopen it from Telegram to sign in.',
-        invalid_invite: 'This invite link is invalid or no longer exists.',
-        expired_invite: 'This invite link has expired.',
-        exhausted_invite: 'This invite link has reached its maximum number of uses.',
-        not_found: 'This challenge is unavailable.',
-      };
-      const message = error instanceof RequestError ? messages[error.code] : undefined;
-      panel.replaceChildren(header, element('p', 'notice', message ?? 'Could not load this page. Try again.'));
+      panel.replaceChildren(header, element('p', 'notice', requestMessages(error).join(' ')));
     } finally {
       if (requestId === currentRequest) panel.setAttribute('aria-busy', 'false');
     }
   }
 
-  function detail(item: MiniAppChallengeDetails, title: HTMLElement) {
+  function showForm<T>(
+    title: string, back: () => void, form: HTMLFormElement, submitLabel: string,
+    save: () => Promise<T>, success: (data: T) => void, unconfirmed: () => void,
+  ) {
+    const { id } = page(title, back);
+    const feedback = element('div', 'form-feedback');
+    feedback.setAttribute('role', 'alert');
+    const submit = element('button', 'primary-button', submitLabel);
+    submit.type = 'submit';
+    form.append(feedback, submit);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      feedback.replaceChildren();
+      submit.textContent = 'Saving…';
+      try {
+        const result = await save();
+        if (id === currentRequest) success(result);
+      } catch (error) {
+        if (id !== currentRequest) return;
+        if (!(error instanceof RequestError) || error.code === 'app_unavailable') {
+          unconfirmed();
+          return;
+        }
+        feedback.replaceChildren(...requestMessages(error).map((message) => element('p', undefined, message)));
+      } finally {
+        submit.disabled = false;
+        submit.textContent = submitLabel;
+      }
+    });
+    panel.append(form);
+  }
+
+  function showCreate() {
+    const { form, values } = challengeForm();
+    showForm('Create Challenge', showMine, form, 'Create challenge',
+      () => post<{ challengeId: number }>('/api/challenges', values()),
+      ({ challengeId }) => openChallenge(challengeId, showMine, 'Challenge created.'),
+      () => showMine('The save couldn’t be confirmed. Check your challenges before trying again.'));
+  }
+
+  function showBooks(item: MiniAppChallengeDetails, back: () => void, after: () => void, invite?: string) {
+    const joining = item.role === 'visitor';
+    const { form, values } = booksForm();
+    showForm(joining ? 'Request to join' : 'Set up your books', back, form, joining ? 'Send join request' : 'Save books',
+      () => post(`/api/challenges/${item.id}/${joining ? 'join-requests' : 'commitments'}`, {
+        books: values(), inviteToken: invite,
+      }),
+      after,
+      () => showMine('The save couldn’t be confirmed. Check your challenge before trying again.'));
+  }
+
+  function inviteAction(id: number) {
+    const area = element('div', 'owner-action');
+    const result = element('div', 'form-feedback');
+    result.setAttribute('role', 'status');
+    const generate = button('Generate invite link', async () => {
+      generate.disabled = true;
+      result.textContent = 'Generating link…';
+      try {
+        const { inviteUrl } = await post<{ inviteUrl: string }>(`/api/challenges/${id}/invites`);
+        const url = element('input');
+        url.readOnly = true;
+        url.value = inviteUrl;
+        url.setAttribute('aria-label', 'Telegram invite link');
+        url.addEventListener('focus', () => url.select());
+        result.replaceChildren(url, button('Select link', () => { url.focus(); url.select(); }, 'secondary-button'));
+      } catch (error) {
+        result.textContent = requestMessages(error).join(' ');
+      } finally {
+        generate.disabled = false;
+      }
+    }, 'secondary-button');
+    area.append(generate, result);
+    return area;
+  }
+
+  function showQueue(id: number, back: () => void, notice?: string) {
+    const path = `/api/challenges/${id}/join-requests`;
+    void show('Pending requests', () => request<{ requests: MiniAppJoinRequest[] }>(path), ({ requests }) => {
+      const viewId = currentRequest;
+      if (notice) panel.append(element('p', 'notice', notice));
+      if (!requests.length) panel.append(element('p', 'notice', 'There are no pending join requests.'));
+      for (const item of requests) {
+        const card = element('section', 'request-card');
+        card.append(element('h3', undefined, item.name + (item.username ? ` (@${item.username})` : '')));
+        const books = element('ul', 'rules');
+        for (const book of item.books) {
+          books.append(element('li', undefined,
+            `${book.bookTitle}${book.bookAuthor ? ` by ${book.bookAuthor}` : ''} · ${book.totalPages} pages · ${book.pagesPerDay}/day`));
+        }
+        const controls = element('div', 'form-actions');
+        async function decide(decision: 'approved' | 'rejected') {
+          approve.disabled = reject.disabled = true;
+          try {
+            await post(`${path}/${item.id}/decision`, { decision });
+            if (currentRequest === viewId) showQueue(id, back, decision === 'approved' ? 'Request approved.' : 'Request rejected.');
+          } catch (error) {
+            if (currentRequest === viewId) showQueue(id, back, requestMessages(error).join(' '));
+          }
+        }
+        const approve = button('Approve', () => void decide('approved'), 'primary-button');
+        const reject = button('Reject', () => void decide('rejected'), 'secondary-button');
+        controls.append(approve, reject);
+        card.append(books, controls);
+        panel.append(card);
+      }
+    }, back);
+  }
+
+  function detail(item: MiniAppChallengeDetails, title: HTMLElement, reload: () => void, invite?: string) {
     title.textContent = item.name;
     panel.append(element('p', 'detail-state', [
       visibility(item), statuses[item.status], roles[item.role],
@@ -148,25 +267,36 @@ export function showChallenges(token: string, closeApp?: () => void): void {
 
     if (item.role === 'pending') {
       panel.append(element('p', 'notice', 'Your join request is waiting for the owner’s approval.'));
-    } else if (closeApp) {
-      if (item.role === 'owner' && item.pendingCount > 0) {
-        panel.append(element('p', 'notice', `Pending requests: ${item.pendingCount}`));
-      }
-      const label = item.role === 'owner' ? 'Manage in Telegram'
-        : item.role === 'member' && item.needsInitialBooks ? 'Set up books in Telegram'
-        : item.role === 'visitor' && item.status === 'active' ? 'Join in Telegram'
-        : 'Return to Telegram';
-      panel.append(button(label, closeApp, 'primary-button'));
     }
+    if (item.needsInitialBooks || (item.role === 'visitor' && item.status === 'active')) {
+      const joining = item.role === 'visitor';
+      panel.append(button(joining ? 'Request to join' : 'Set up your books',
+        () => showBooks(item, reload, () => openChallenge(
+          item.id, showMine, joining ? 'Join request sent.' : 'Books saved.',
+        ), invite),
+        'primary-button'));
+    }
+    if (item.role === 'owner') {
+      panel.append(inviteAction(item.id));
+      panel.append(button(
+        `Pending requests (${item.pendingCount})`, () => showQueue(item.id, reload), 'secondary-button',
+      ));
+    }
+    if (closeApp) panel.append(button('Return to Telegram', closeApp, 'back-button'));
   }
 
-  function openChallenge(id: number, back: () => void) {
-    void show('Challenge details', () => request<MiniAppChallengeDetails>(`/api/challenges/${id}`), detail, back);
+  function openChallenge(id: number, back: () => void, notice?: string) {
+    void show('Challenge details', () => request<MiniAppChallengeDetails>(`/api/challenges/${id}`), (item, heading) => {
+      if (notice) panel.append(element('p', 'notice', notice));
+      detail(item, heading, () => openChallenge(id, back));
+    }, back);
   }
 
-  function showMine() {
+  function showMine(notice?: string) {
     select('mine');
     void show('My Challenges', () => request<MiniAppChallengeList>('/api/me/challenges'), ({ challenges }) => {
+      if (notice) panel.append(element('p', 'notice', notice));
+      panel.append(button('Create Challenge', showCreate, 'primary-button'));
       if (!challenges.length) {
         panel.append(element('p', 'notice', 'You haven’t joined any challenges yet.'));
         panel.append(button('Browse challenges', () => showBrowse(0), 'primary-button'));
@@ -202,17 +332,14 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     });
   }
 
-  mineTab.addEventListener('click', showMine);
+  mineTab.addEventListener('click', () => showMine());
   browseTab.addEventListener('click', () => showBrowse(0));
   const invite = new URLSearchParams(window.location.hash.slice(1).replace('?', '&')).get('invite');
-  if (invite !== null) {
+  function showInvite(token: string) {
     select();
-    void show('Challenge invitation', () => request<MiniAppChallengeDetails>('/api/invites/preview', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: invite }),
-    }), detail, showMine);
-  } else {
-    showMine();
+    void show('Challenge invitation', () => post<MiniAppChallengeDetails>('/api/invites/preview', { token }),
+      (item, heading) => detail(item, heading, () => showInvite(token), token), showMine);
   }
+  if (invite !== null) showInvite(invite);
+  else showMine();
 }

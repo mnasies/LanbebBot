@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
+import { Api } from 'grammy';
 import { createSqliteDb } from '../src/core/db-sqlite';
 import { handleMiniAppRequest, isMiniAppPath } from '../src/http/mini-app';
 
@@ -17,9 +18,12 @@ const assets = new Map([
   ['/app/', { content: index, type: 'text/html; charset=utf-8' }],
   ['/app/client.js', { content: await readFile(new URL('client.js', assetsDir)), type: 'text/javascript' }],
   ['/app/challenges.js', { content: await readFile(new URL('challenges.js', assetsDir)), type: 'text/javascript' }],
+  ['/app/challenge-forms.js', { content: await readFile(new URL('challenge-forms.js', assetsDir)), type: 'text/javascript' }],
+  ['/app/dom.js', { content: await readFile(new URL('dom.js', assetsDir)), type: 'text/javascript' }],
   ['/app/styles.css', { content: await readFile(new URL('styles.css', assetsDir)), type: 'text/css' }],
 ]);
 const db = createSqliteDb(process.env['MINI_APP_TEST_DB_PATH']?.trim() || 'lanbeb-mini-app-test.db');
+const telegram = new Api(botToken);
 
 const server = createServer(async (incoming, outgoing) => {
   try {
@@ -44,6 +48,7 @@ const server = createServer(async (incoming, outgoing) => {
       db: db.client,
       botToken,
       sessionSecret,
+      telegram,
       assets: {
         async fetch(request) {
           const asset = assets.get(new URL(request.url).pathname);

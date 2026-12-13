@@ -122,7 +122,15 @@
 ## Mini App migration — Phase 4
 
 - [x] Migrate challenge creation, book setup, joining, invite generation, and request decisions through shared chat and Mini App services.
-- [ ] Wire and verify the Mini App forms and owner queue.
+- [x] Wire and verify the Mini App forms and owner queue.
+
+
+### Phase 4 verification
+
+- The Mini App now supports Create Challenge, initial book setup, invite generation, join requests, and owner approvals and rejections. Challenge settings, rules, and the existing chat notifications use the same services from both interfaces.
+- Type checking, the browser build, and the migration suite passed with 11 tests and one optional SQLite restore test skipped. Phase 4 chat/app parity, rollback, duplicate submissions, capped invite races, one-time book setup, and simultaneous review passed on both SQLite and local D1.
+- Verified the built app in Chromium on isolated SQLite with a mocked Telegram bridge. The browser flow covered challenge creation, rule validation feedback, adding and removing draft books, invites, joining as a second reader, and owner approval. The offline Phase 4 preview includes a working sample Create Challenge form and saves example changes in memory.
+- The physical mobile Telegram launch check from Phase 2 remains open. Phase 5 begins after review.
 
 ---
 
