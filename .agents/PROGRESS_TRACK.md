@@ -160,7 +160,7 @@
 
 - [x] Package the Worker assets and gate the app with a reversible entry point.
 - [x] Rehearse app-to-chat rollback on isolated restored data and run the full automated parity suite.
-- [ ] Prepare the mobile Telegram staging checklist and production cutover procedure.
+- [x] Prepare the mobile Telegram staging checklist and production cutover procedure.
 - [ ] Walk the staging checklist with real mobile Telegram accounts on a separate test bot.
 - [ ] Obtain approval to merge, then verify production preflight before any separately authorized rollout.
 

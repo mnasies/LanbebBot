@@ -84,6 +84,8 @@ If hosting on a Linux VM with local SQLite instead of Cloudflare:
 
 ## Mini App local testing
 
+Use the [Telegram staging and cutover checklist](MINI_APP_CUTOVER.md) to run the final mobile test with a separate bot and isolated D1 data.
+
 Build the static assets from the repository root.
 
 ```bash
