@@ -159,10 +159,19 @@
 ## Mini App migration — Phase 6
 
 - [x] Package the Worker assets and gate the app with a reversible entry point.
-- [ ] Rehearse app-to-chat rollback on isolated restored data and run the full automated parity suite.
+- [x] Rehearse app-to-chat rollback on isolated restored data and run the full automated parity suite.
 - [ ] Prepare the mobile Telegram staging checklist and production cutover procedure.
 - [ ] Walk the staging checklist with real mobile Telegram accounts on a separate test bot.
 - [ ] Obtain approval to merge, then verify production preflight before any separately authorized rollout.
+
+
+### Phase 6 local verification
+
+- Type checking, the browser build, and the Worker deployment dry run passed. All 17 migration tests passed across SQLite and local D1, including the SQLite restore check. The backup test used the repository backup command and compared every table of the restored synthetic database with the source.
+- The restored SQLite rehearsal saved a log and a join request from the app, found both in chat during rollback, then checked their original row IDs and values when the app resumed. A separate local Wrangler rehearsal verified asset, health, API, and webhook routing during disable and re-enable, and confirmed the same D1 account and log were available after restart.
+- Mobile-size Chromium with a mocked Telegram bridge passed back navigation, loading, handling a late response, retry after an API error, and reopening with the same account and log. It also exercised challenge creation, invites, joining, owner approval, logging, member progress, and balances.
+- Physical mobile verification using a separate staging bot is pending, including the Phase 2 launch check. The production Worker, webhook and D1 database have not been changed.
+
 
 ---
 

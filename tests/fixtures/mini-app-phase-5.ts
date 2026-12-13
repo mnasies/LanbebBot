@@ -54,8 +54,8 @@ export async function readingApi(db: DbClient, actor: User | null, path: string,
   }), { db, botToken: 'fixture-bot', sessionSecret: secret });
 }
 
-export function readingChat(db: DbClient, actor: User) {
-  const bot = createBot('fixture-bot', db, { botInfo });
+export function readingChat(db: DbClient, actor: User, miniAppUrl?: string) {
+  const bot = createBot('fixture-bot', db, { botInfo, miniAppUrl });
   const from: TelegramUser = { id: actor.telegram_id, is_bot: false, first_name: actor.first_name };
   const chat: Chat.PrivateChat = { id: from.id, first_name: from.first_name, type: 'private' };
   let last: (Message.TextMessage & { chat: Chat.PrivateChat; from: TelegramUser }) | undefined;
