@@ -94,7 +94,7 @@ export async function handleStart(ctx: BotContext, db: DbClient, miniAppUrl?: st
     ctx.session.flow = 'join_invite';
     ctx.session.step = 'view';
     ctx.session.draft = { inviteToken: token };
-    await handleInviteStart(ctx, db, token);
+    await handleInviteStart(ctx, db, token, ctx.chat?.type === 'private' ? miniAppUrl : undefined);
     return;
   }
 

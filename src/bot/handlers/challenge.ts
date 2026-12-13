@@ -247,7 +247,8 @@ export async function handleGenerateInvite(
 export async function handleInviteStart(
   ctx: BotContext,
   db: DbClient,
-  token: string
+  token: string,
+  miniAppUrl?: string
 ): Promise<void> {
   const result = await lookupInviteToken(db, token);
 
@@ -292,10 +293,17 @@ export async function handleInviteStart(
   }
 
   const header = `📩 *You've been invited to join a reading challenge!*\n\n`;
+  let appInviteUrl: string | undefined;
+  if (miniAppUrl) {
+    const url = new URL(miniAppUrl);
+    // Pass the invite in the fragment so it stays out of the asset request URL.
+    url.hash = new URLSearchParams({ invite: result.invite.token }).toString();
+    appInviteUrl = url.href;
+  }
 
   await ctx.reply(header + formatChallengeSummary(details) + statusNote, {
     parse_mode: 'Markdown',
-    reply_markup: joinChallengeDetailKeyboard(details.challenge.id, canRequestJoin, false),
+    reply_markup: joinChallengeDetailKeyboard(details.challenge.id, canRequestJoin, false, appInviteUrl),
   });
 }
 

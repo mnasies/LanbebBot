@@ -2,36 +2,19 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import test from 'node:test';
 import type { Transformer } from 'grammy';
-import { createBot, type CreateBotOptions } from '../src/bot/index';
+import { createBot } from '../src/bot/index';
 import type { D1DatabaseLike } from '../src/core/db';
 import { createSqliteDb } from '../src/core/db-sqlite';
 import { findByTelegramId } from '../src/core/models/user';
 import { handleMiniAppRequest } from '../src/http/mini-app';
 import type { MiniAppAccount, MiniAppSession } from '../src/mini-app/contracts';
 import worker from '../src/worker';
+import { botInfo } from './fixtures/telegram';
 
 const botToken = 'fixture-bot';
 const sessionSecret = 'fixture-only-session-secret';
 const appUrl = 'https://lanbeb.example/app/';
 const reader = { id: 4_100_000_001, is_bot: false, first_name: 'ሚና & Readers', username: 'mina' };
-const botInfo: NonNullable<CreateBotOptions['botInfo']> = {
-  id: 9001,
-  is_bot: true,
-  first_name: 'Lanbeb',
-  username: 'lanbeb_fixture_bot',
-  can_join_groups: true,
-  can_read_all_group_messages: false,
-  supports_inline_queries: false,
-  supports_guest_queries: false,
-  needs_inline_query_location: false,
-  can_connect_to_business: false,
-  has_main_web_app: false,
-  has_topics_enabled: false,
-  has_topic_sidebar: false,
-  allows_users_to_create_topics: false,
-  can_manage_bots: false,
-  supports_join_request_queries: false,
-};
 
 function signedLaunch(time: number, user = reader, token = botToken): string {
   const fields = [

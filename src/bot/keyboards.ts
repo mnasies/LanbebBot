@@ -162,12 +162,14 @@ export function browseChallengesKeyboard(
 export function joinChallengeDetailKeyboard(
   challengeId: number,
   canRequestJoin: boolean,
-  backToBrowse = true
+  backToBrowse = true,
+  miniAppUrl?: string
 ): InlineKeyboard {
   const kb = new InlineKeyboard();
   if (canRequestJoin) {
     kb.text('🙋 Request to Join', `join_start:${challengeId}`).row();
   }
+  if (miniAppUrl) kb.webApp('Open in Lanbeb', miniAppUrl).row();
   if (backToBrowse) {
     kb.text('🔍 Back to Browse', 'menu_browse_challenges');
   }

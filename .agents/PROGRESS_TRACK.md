@@ -108,7 +108,15 @@
 ## Mini App migration — Phase 3
 
 - [x] Port My Challenges, public discovery, pagination, and role-aware challenge details. The user approved starting this phase while the Phase 2 mobile check remains open.
-- [ ] Verify the legacy invite handoff and record the Phase 3 gate results.
+- [x] Verify the legacy invite handoff and record the Phase 3 gate results.
+
+
+### Phase 3 verification
+
+- Type checking, the browser build, and the Phase 2 and Phase 3 automated tests passed. The original bot workflow and balance checks still pass on SQLite and local D1.
+- The bot and app list the same challenges for owners, approved members, pending applicants, and unrelated viewers. The fixture checks five-item public pagination, access to private details, and valid, missing, expired, and exhausted invites. Viewing an invite does not consume a use.
+- Exercised the API and mobile-size Chromium against both local runtimes. Verified switching between My Challenges and Browse, opening a detail and returning to the same page, opening an invite, returning to the bot, and the expired-link state. The original Telegram invite still opens the chat join flow.
+- Built and verified an offline preview from the current browser code and sample API responses. The Phase 2 launch check on a physical mobile Telegram client remains open. Phase 4 begins after review.
 
 ---
 
