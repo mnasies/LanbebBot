@@ -3,6 +3,7 @@ import type { TelegramJoinApi } from '../bot/join-notifications';
 import { createOrUpdate, findById } from '../core/models/user';
 import { runChallengeAction, type Action } from './mini-app-actions';
 import { issueMiniAppSession, readMiniAppSession, verifyTelegramLaunch } from './mini-app-auth';
+import { balanceRoute, readBalances } from './mini-app-balances';
 import { challengeDetail, invitePreview, myChallenges, publicChallenges } from './mini-app-challenges';
 import { loggingRoute, runLogging } from './mini-app-logging';
 import { memberProgress, memberRoute } from './mini-app-members';
@@ -87,8 +88,9 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
   const challengeWrite = challengeAction(path, request.method);
   const logging = loggingRoute(path);
   const member = memberRoute(path);
+  const balance = balanceRoute(path);
   const isPost = path === '/api/session' || path === '/api/invites/preview';
-  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member);
+  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member || balance);
   if (!isPost && !isGet && !challengeWrite && !logging) return json({ error: 'not_found' }, 404);
   const allow = logging?.allow ?? challengeWrite?.allow ?? (isPost ? 'POST' : 'GET');
   if (!allow.split(', ').includes(request.method)) return json({ error: 'method_not_allowed' }, 405, allow);
@@ -118,6 +120,11 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
 
     if (member) {
       const result = await memberProgress(options.db, user.id, member);
+      return result ? json(result) : json({ error: 'not_found' }, 404);
+    }
+
+    if (balance) {
+      const result = await readBalances(options.db, user.id, balance.challengeId);
       return result ? json(result) : json({ error: 'not_found' }, 404);
     }
 

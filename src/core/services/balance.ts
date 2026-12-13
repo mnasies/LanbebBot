@@ -180,6 +180,12 @@ export async function getUserBalances(
   return balances.filter((b): b is UserChallengeBalances => b !== null);
 }
 
+export function summarizeBalances(balances: UserChallengeBalances[]) {
+  const totalOwedByMe = balances.reduce((sum, item) => sum + item.totalOwedByMe, 0);
+  const totalOwedToMe = balances.reduce((sum, item) => sum + item.totalOwedToMe, 0);
+  return { totalOwedByMe, totalOwedToMe, netOverall: totalOwedToMe - totalOwedByMe };
+}
+
 export async function getChallengeMembershipPairs(
   db: DbClient,
   challengeId: number

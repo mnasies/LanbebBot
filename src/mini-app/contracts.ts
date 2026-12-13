@@ -93,3 +93,20 @@ export interface MiniAppMemberDetails {
   }>;
   recentLogs: Array<MiniAppLogEntry & { bookTitle: string; date: string }>;
 }
+
+export interface MiniAppChallengeBalance {
+  challengeId: number;
+  challengeName: string;
+  penaltyBirr: number;
+  totalOwedByMe: number;
+  totalOwedToMe: number;
+  missedDaysCount: number;
+  memberBalances: Array<{ name: string; owedToOther: number; owedFromOther: number; net: number }>;
+}
+
+export interface MiniAppBalances {
+  challenges: MiniAppChallengeBalance[];
+  totalOwedByMe: number;
+  totalOwedToMe: number;
+  netOverall: number;
+}

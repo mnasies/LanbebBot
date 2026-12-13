@@ -1,6 +1,7 @@
 // Message text formatters for bot responses.
 import type { CommitmentInput } from '../core/models/commitment';
 import type { ChallengeDetails } from '../core/services/challenge';
+import { summarizeBalances } from '../core/services/balance';
 import type { CommitmentValidationResult } from '../core/services/commitment';
 import type {
   LogReadingResult,
@@ -294,9 +295,7 @@ export function formatBalancesSummary(balances: UserChallengeBalances[]): string
     );
   }
 
-  const totalOwedByMe = balances.reduce((s, b) => s + b.totalOwedByMe, 0);
-  const totalOwedToMe = balances.reduce((s, b) => s + b.totalOwedToMe, 0);
-  const netOverall = totalOwedToMe - totalOwedByMe;
+  const { totalOwedByMe, totalOwedToMe, netOverall } = summarizeBalances(balances);
   const netLabel =
     netOverall > 0
       ? `+${formatBirr(netOverall)} in your favor`
