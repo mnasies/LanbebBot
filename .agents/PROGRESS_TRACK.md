@@ -173,6 +173,13 @@
 - Physical mobile verification using a separate staging bot is pending, including the Phase 2 launch check. The production Worker, webhook and D1 database have not been changed.
 
 
+
+## Mini App visual refresh
+
+- [x] Follow Telegram light and dark mode and respond to theme changes.
+- [ ] Refresh the existing Mini App screens and verify them on staging.
+
+
 ---
 
 ## Decisions / Notes Log

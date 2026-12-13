@@ -3,7 +3,13 @@ import { showChallenges } from './challenges.js';
 
 declare global {
   interface Window {
-    Telegram?: { WebApp?: { initData: string; ready(): void; close?(): void } };
+    Telegram?: { WebApp?: {
+      initData: string;
+      colorScheme?: 'light' | 'dark';
+      onEvent?(event: 'themeChanged', handler: () => void): void;
+      ready(): void;
+      close?(): void;
+    } };
   }
 }
 
@@ -13,8 +19,14 @@ const profileName = document.querySelector<HTMLElement>('#profile-name')!;
 const username = document.querySelector<HTMLElement>('#username')!;
 const initial = document.querySelector<HTMLElement>('#profile-initial')!;
 
+const webApp = window.Telegram?.WebApp;
+function syncColorScheme() {
+  if (webApp?.colorScheme) document.documentElement.dataset['theme'] = webApp.colorScheme;
+}
+syncColorScheme();
+webApp?.onEvent?.('themeChanged', syncColorScheme);
+
 async function showAccount(): Promise<void> {
-  const webApp = window.Telegram?.WebApp;
   webApp?.ready();
   if (!webApp?.initData) {
     status.textContent = 'Open Lanbeb from your Telegram bot to sign in.';
