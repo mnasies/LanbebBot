@@ -144,7 +144,16 @@
 - [x] Build the personal and challenge balance views.
 - [x] Run chat and Mini App reading-log parity tests.
 - [x] Run member progress, access, and balance parity tests.
-- [ ] Verify the migration suite and offline browser preview.
+- [x] Verify the migration suite and offline browser preview.
+
+
+### Phase 5 verification
+
+- The Mini App now supports logging and editing reading, viewing member book progress and recent logs, and viewing personal and per-challenge balances. The bot and Mini App share the reading entries and use the same balance calculations.
+- TypeScript and the browser build passed. The migration suite passed 15 checks on SQLite and local D1. The optional SQLite restore check was skipped because no source and restored backup paths were supplied.
+- Phase 5 checks covered chat-to-app and app-to-chat log updates, blank notes, zero-page entries under the existing rules, multiple books per day, duplicate saves, invalid dates, and progress and balance parity across EAT midnight and grace periods. They also covered single-member and ended challenges and denied pending and unrelated users access to private challenge data.
+- Mobile-size Chromium passed log entry, confirmation, reopening, member progress, and personal and per-challenge balances against isolated SQLite with a mocked Telegram bridge. The offline preview also passed with sample data. The physical mobile Telegram launch check from Phase 2 remains open. Phase 6 begins after review.
+
 
 ---
 
