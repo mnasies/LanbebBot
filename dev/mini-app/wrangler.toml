@@ -1,0 +1,14 @@
+name = "lanbeb-mini-app-local"
+main = "../../src/worker.ts"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "../../dist/mini-app"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lanbeb-mini-app-local"
+database_id = "00000000-0000-4000-8000-000000000002"
+migrations_dir = "../../migrations"

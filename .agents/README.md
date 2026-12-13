@@ -81,6 +81,40 @@ If hosting on a Linux VM with local SQLite instead of Cloudflare:
 - **pm2**: `pm2 start npm --name lanbeb-bot -- start && pm2 save`
 - **screen**: `screen -S lanbeb-bot` then `npm start`
 
+
+## Mini App local testing
+
+Build the static assets from the repository root.
+
+```bash
+node --import tsx scripts/build-mini-app.ts
+```
+
+For a local SQLite test, set `MINI_APP_TEST_BOT_TOKEN` to a separate test bot’s token and `MINI_APP_SESSION_SECRET` to a dedicated random secret in a private environment file outside the repository. The web server listens on loopback at port 8788 by default. `MINI_APP_PORT` changes the port, and `MINI_APP_TEST_DB_PATH` selects a local test database. The default is `lanbeb-mini-app-test.db`.
+
+```bash
+node --env-file /path/to/lanbeb-test.env --import tsx scripts/serve-mini-app.ts
+```
+
+Open `http://127.0.0.1:8788/app/` for the browser entry check. For a mobile Telegram check, use an HTTPS test URL that serves the local app or an isolated staging instance. In the private test environment file, set `MINI_APP_URL` to the HTTPS `/app/` URL, `BOT_TOKEN` to the same separate test bot’s token, and `DB_PATH` to the same local test database. Then start the polling bot and send it `/start` in a private chat. Tap **Open Lanbeb** and verify the profile matches the account shown in the chat bot. Close and reopen the app and verify it still resolves to that account. [Telegram Mini App launch options](https://core.telegram.org/bots/webapps#implementing-mini-apps)
+
+```bash
+node --env-file /path/to/lanbeb-test.env --import tsx src/index.ts
+```
+
+For Worker parity, use the local-only configuration and an isolated persistence path. Set `BOT_TOKEN` and `MINI_APP_SESSION_SECRET` in the private test environment file. The Worker exposes `/app/`, `/api/session`, `/api/me`, and the existing health and webhook behavior.
+
+```bash
+npx wrangler d1 migrations apply lanbeb-mini-app-local --local --config dev/mini-app/wrangler.toml --env-file /path/to/lanbeb-test.env --persist-to /tmp/lanbeb-mini-app-d1
+npx wrangler dev --local --config dev/mini-app/wrangler.toml --env-file /path/to/lanbeb-test.env --persist-to /tmp/lanbeb-mini-app-d1
+```
+
+The sign-in tests cover launch validation, session expiration, account reuse, and chat and Worker routing.
+
+```bash
+node --import tsx --test tests/mini-app-phase-2.test.ts
+```
+
 ## Stack
 
 TypeScript (strict) · grammY (`cloudflare-mod` webhooks + long-polling) · Cloudflare D1 / better-sqlite3 · Wrangler · tsx

@@ -2,5 +2,8 @@ node_modules/
 .env
 *.db
 *.db-journal
+*.db-shm
+*.db-wal
+.wrangler/
 dist/
 backups/

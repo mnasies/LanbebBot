@@ -94,8 +94,15 @@
 ## Mini App migration — Phase 2
 
 - [x] Build the Mini App shell, add a private-chat launch button, and authenticate Telegram users through the existing account records.
-- [ ] Record isolated runtime and browser checks.
+- [x] Verify routing, sign-in, and the bot baseline against local SQLite and local D1.
 - [ ] Verify the launch on a physical mobile Telegram client with a separate test bot and HTTPS test URL.
+
+
+### Phase 2 verification
+
+- Type checking, the browser build, and all four Phase 2 automated tests passed. The Phase 1 Telegram workflow and balance tests still pass on SQLite and local D1.
+- Exercised the built UI in mobile-size Chromium against both the Node/SQLite server and the local Worker/D1 server with a mocked Telegram bridge. The app displayed the authenticated profile on both runtimes. Opening the app directly in Chromium displayed the Telegram entry instructions.
+- Testing used only local fixtures. The remaining gate is opening the HTTPS Mini App from a separate test bot on a physical mobile Telegram client and confirming the account can reopen successfully.
 
 ---
 
