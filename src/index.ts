@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   console.log('[Lanbeb] Database initialized successfully.');
 
   console.log('[Lanbeb] Creating bot instance...');
-  const bot = createBot(cfg.botToken, sqlite.client);
+  const bot = createBot(cfg.botToken, sqlite.client, { miniAppUrl: cfg.miniAppUrl });
 
   // Graceful shutdown
   const shutdown = async (signal: string) => {

@@ -3,12 +3,16 @@ import { BotError, webhookCallback, type BotConfig } from 'grammy';
 import { createBot } from './bot/index';
 import type { BotContext } from './bot/session';
 import { createD1Db, type D1DatabaseLike } from './core/db';
+import { handleMiniAppRequest, isMiniAppPath, type MiniAppOptions } from './http/mini-app';
 
 export interface Env {
   DB: D1DatabaseLike;
   BOT_TOKEN: string;
   WEBHOOK_SECRET?: string;
   BOT_INFO?: string;
+  MINI_APP_URL?: string;
+  MINI_APP_SESSION_SECRET?: string;
+  ASSETS?: MiniAppOptions['assets'];
 }
 
 function parseBotInfo(raw?: string): BotConfig<BotContext>['botInfo'] | undefined {
@@ -28,6 +32,16 @@ export default {
       return new Response('Lanbeb Bot Worker OK', { status: 200 });
     }
 
+    if (isMiniAppPath(url.pathname)) {
+      return handleMiniAppRequest(request, {
+        db: createD1Db(env.DB),
+        botToken: env.BOT_TOKEN,
+        sessionSecret: env.MINI_APP_SESSION_SECRET,
+        assets: env.ASSETS,
+      });
+    }
+
+    // Existing webhook registrations continue using their configured path.
     if (request.method !== 'POST') {
       return new Response('Method Not Allowed', { status: 405 });
     }
@@ -41,6 +55,7 @@ export default {
     const db = createD1Db(env.DB);
     const bot = createBot(token, db, {
       botInfo: parseBotInfo(env.BOT_INFO),
+      miniAppUrl: env.ASSETS && env.MINI_APP_SESSION_SECRET?.trim() ? env.MINI_APP_URL : undefined,
     });
 
     const handleWebhook = webhookCallback(bot, 'cloudflare-mod', {

@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src/mini-app",
+    "outDir": "dist/mini-app/app",
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "lib": ["ES2022", "DOM"],
+    "types": []
+  },
+  "include": ["src/mini-app/**/*.ts"]
+}

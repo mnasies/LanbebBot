@@ -4,8 +4,10 @@ import type { ChallengeMembershipItem, MemberProgressSummary } from '../core/ser
 import type { Challenge, Commitment } from '../core/types';
 import type { ChallengeRuleDraft } from './session';
 
-export function mainMenuKeyboard(): InlineKeyboard {
-  return new InlineKeyboard()
+export function mainMenuKeyboard(miniAppUrl?: string): InlineKeyboard {
+  const keyboard = new InlineKeyboard();
+  if (miniAppUrl) keyboard.webApp('Open Lanbeb', miniAppUrl).row();
+  return keyboard
     .text('📚 My Challenges', 'menu_my_challenges')
     .text('➕ Create Challenge', 'menu_create_challenge')
     .row()

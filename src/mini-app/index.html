@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lanbeb</title>
+    <link rel="stylesheet" href="/app/styles.css">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script type="module" src="/app/client.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Lanbeb</h1>
+      <section id="profile" aria-labelledby="profile-name" hidden>
+        <div id="profile-initial" aria-hidden="true"></div>
+        <div>
+          <h2 id="profile-name"></h2>
+          <p id="username" hidden></p>
+        </div>
+      </section>
+      <p id="status" role="status">Connecting to Telegram…</p>
+      <noscript>JavaScript is required to sign in to Lanbeb.</noscript>
+    </main>
+  </body>
+</html>

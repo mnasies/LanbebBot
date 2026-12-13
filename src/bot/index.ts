@@ -20,6 +20,7 @@ import {
 
 export interface CreateBotOptions {
   botInfo?: BotConfig<BotContext>['botInfo'];
+  miniAppUrl?: string;
 }
 
 export function createBot(
@@ -31,6 +32,15 @@ export function createBot(
     token,
     options?.botInfo ? { botInfo: options.botInfo } : undefined
   );
+  let miniAppUrl: string | undefined;
+  if (options?.miniAppUrl) {
+    try {
+      const url = new URL(options.miniAppUrl);
+      if (url.protocol === 'https:' && !url.username && !url.password) miniAppUrl = url.href;
+    } catch {
+      // A malformed launch URL leaves the standard chat menu available.
+    }
+  }
 
   // Persistent D1/SQLite session middleware (stateless-safe for Cloudflare Workers)
   bot.use(
@@ -41,7 +51,7 @@ export function createBot(
   );
 
   // Global /start command
-  bot.command('start', (ctx) => handleStart(ctx, db));
+  bot.command('start', (ctx) => handleStart(ctx, db, miniAppUrl));
 
   // Menu navigation callbacks
   bot.callbackQuery('menu_main', handleMainMenu);

@@ -75,7 +75,7 @@ export async function safeEditMessageText(
   }
 }
 
-export async function handleStart(ctx: BotContext, db: DbClient): Promise<void> {
+export async function handleStart(ctx: BotContext, db: DbClient, miniAppUrl?: string): Promise<void> {
   const from = ctx.from;
   if (!from) return;
 
@@ -100,7 +100,7 @@ export async function handleStart(ctx: BotContext, db: DbClient): Promise<void> 
 
   await ctx.reply(welcomeText(from.first_name), {
     parse_mode: 'Markdown',
-    reply_markup: mainMenuKeyboard(),
+    reply_markup: mainMenuKeyboard(ctx.chat?.type === 'private' ? miniAppUrl : undefined),
   });
 }
 

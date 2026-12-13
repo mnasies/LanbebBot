@@ -23,27 +23,14 @@ export async function createOrUpdate(
   }
 ): Promise<User> {
   const now = new Date().toISOString();
-  const existing = await findByTelegramId(db, data.telegram_id);
-
-  if (existing) {
-    await db.run(
-      `UPDATE users
-       SET first_name = ?, last_name = ?, username = ?
-       WHERE id = ?`,
-      [data.first_name, data.last_name || null, data.username || null, existing.id]
-    );
-
-    return {
-      ...existing,
-      first_name: data.first_name,
-      last_name: data.last_name || null,
-      username: data.username || null,
-    };
-  }
-
-  const result = await db.run(
+  const user = await db.get<User>(
     `INSERT INTO users (telegram_id, first_name, last_name, username, created_at)
-     VALUES (?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(telegram_id) DO UPDATE SET
+       first_name = excluded.first_name,
+       last_name = excluded.last_name,
+       username = excluded.username
+     RETURNING id, telegram_id, first_name, last_name, username, created_at`,
     [
       data.telegram_id,
       data.first_name,
@@ -52,13 +39,6 @@ export async function createOrUpdate(
       now,
     ]
   );
-
-  return {
-    id: Number(result.lastRowId),
-    telegram_id: data.telegram_id,
-    first_name: data.first_name,
-    last_name: data.last_name || null,
-    username: data.username || null,
-    created_at: now,
-  };
+  if (!user) throw new Error('User registration returned no record.');
+  return user;
 }

@@ -1,0 +1,53 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  color: var(--tg-theme-text-color, #1b2822);
+  background: var(--tg-theme-secondary-bg-color, #edf2ef);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color: var(--tg-theme-text-color, #e8f0eb);
+    background: var(--tg-theme-secondary-bg-color, #18221d);
+  }
+}
+
+body { margin: 0; }
+
+main {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem;
+}
+
+h1 {
+  margin: 0 0 1.5rem;
+  font-size: 1.75rem;
+}
+
+#profile {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--tg-theme-bg-color, Canvas);
+}
+
+#profile[hidden] { display: none; }
+
+#profile-initial {
+  flex: 0 0 2.75rem;
+  height: 2.75rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--tg-theme-button-color, #2a6850);
+  color: var(--tg-theme-button-text-color, #fff);
+  font-weight: 700;
+}
+
+h2, p { margin: 0; }
+h2 { font-size: 1rem; overflow-wrap: anywhere; }
+#username { margin-top: 0.25rem; overflow-wrap: anywhere; }
+#status { margin-top: 1rem; line-height: 1.5; }
