@@ -1,7 +1,7 @@
 import type { DbClient } from '../core/db';
 import { createOrUpdate, findById } from '../core/models/user';
-import type { MiniAppAccount, MiniAppError, MiniAppSession } from '../mini-app/contracts';
 import { issueMiniAppSession, readMiniAppSession, verifyTelegramLaunch } from './mini-app-auth';
+import { challengeDetail, invitePreview, myChallenges, publicChallenges } from './mini-app-challenges';
 
 export interface MiniAppOptions {
   db: DbClient;
@@ -16,13 +16,13 @@ export function isMiniAppPath(path: string): boolean {
   return path === '/app' || path.startsWith('/app/') || path === '/api' || path.startsWith('/api/');
 }
 
-function json(data: MiniAppSession | MiniAppAccount | MiniAppError, status = 200, allow?: string): Response {
+function json(data: unknown, status = 200, allow?: string): Response {
   const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   if (allow) headers.set('Allow', allow);
   return Response.json(data, { status, headers });
 }
 
-async function readInitData(request: Request): Promise<string | null> {
+async function readStringField(request: Request, key: string): Promise<string | null> {
   const type = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
   if (type !== 'application/json' || !request.body) return null;
   const reader = request.body.getReader();
@@ -41,8 +41,9 @@ async function readInitData(request: Request): Promise<string | null> {
       }
       body += decoder.decode(value, { stream: true });
     }
-    const data = JSON.parse(body + decoder.decode()) as { initData?: unknown } | null;
-    return typeof data?.initData === 'string' ? data.initData : null;
+    const data = JSON.parse(body + decoder.decode()) as Record<string, unknown> | null;
+    const value = data?.[key];
+    return typeof value === 'string' ? value : null;
   } catch {
     return null;
   } finally {
@@ -51,7 +52,7 @@ async function readInitData(request: Request): Promise<string | null> {
 }
 
 export async function handleMiniAppRequest(request: Request, options: MiniAppOptions): Promise<Response> {
-  const path = new URL(request.url).pathname;
+  const { pathname: path, searchParams } = new URL(request.url);
   if (path === '/app' || path.startsWith('/app/')) {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
@@ -60,8 +61,11 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     return options.assets?.fetch(request) ?? new Response('Mini App assets are unavailable.', { status: 404 });
   }
 
-  if (path !== '/api/session' && path !== '/api/me') return json({ error: 'not_found' }, 404);
-  const method = path === '/api/session' ? 'POST' : 'GET';
+  const challengeId = /^\/api\/challenges\/(\d+)$/.exec(path)?.[1];
+  const isPost = path === '/api/session' || path === '/api/invites/preview';
+  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId);
+  if (!isPost && !isGet) return json({ error: 'not_found' }, 404);
+  const method = isPost ? 'POST' : 'GET';
   if (request.method !== method) return json({ error: 'method_not_allowed' }, 405, method);
 
   const token = options.botToken?.trim();
@@ -70,7 +74,7 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
 
   try {
     if (path === '/api/session') {
-      const initData = await readInitData(request);
+      const initData = await readStringField(request, 'initData');
       const identity = initData ? await verifyTelegramLaunch(initData, token) : null;
       if (!identity) return json({ error: 'invalid_launch' }, 401);
       const user = await createOrUpdate(options.db, identity);
@@ -80,6 +84,34 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     const id = await readMiniAppSession(request.headers.get('Authorization'), secret);
     const user = id ? await findById(options.db, id) : null;
     if (!user) return json({ error: 'invalid_session' }, 401);
+
+    if (path === '/api/me/challenges') return json(await myChallenges(options.db, user.id));
+    if (path === '/api/challenges') {
+      const page = searchParams.get('page') ?? '0';
+      if (!/^\d+$/.test(page) || !Number.isSafeInteger(Number(page))) {
+        return json({ error: 'invalid_page' }, 400);
+      }
+      return json(await publicChallenges(options.db, user.id, Number(page)));
+    }
+    if (challengeId !== undefined) {
+      const requestedId = Number(challengeId);
+      const detail = Number.isSafeInteger(requestedId) && requestedId > 0
+        ? await challengeDetail(options.db, requestedId, user.id)
+        : null;
+      return detail ? json(detail) : json({ error: 'not_found' }, 404);
+    }
+    if (path === '/api/invites/preview') {
+      const inviteToken = (await readStringField(request, 'token'))?.trim();
+      if (!inviteToken || inviteToken.length > 128) return json({ error: 'invalid_invite' }, 404);
+      const result = await invitePreview(options.db, inviteToken, user.id);
+      switch (result.status) {
+        case 'ok': return json(result.details);
+        case 'expired': return json({ error: 'expired_invite' }, 410);
+        case 'max_uses_reached': return json({ error: 'exhausted_invite' }, 410);
+        default: return json({ error: 'invalid_invite' }, 404);
+      }
+    }
+
     return json({
       id: user.id,
       firstName: user.first_name,

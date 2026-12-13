@@ -16,6 +16,7 @@ const index = await readFile(new URL('index.html', assetsDir));
 const assets = new Map([
   ['/app/', { content: index, type: 'text/html; charset=utf-8' }],
   ['/app/client.js', { content: await readFile(new URL('client.js', assetsDir)), type: 'text/javascript' }],
+  ['/app/challenges.js', { content: await readFile(new URL('challenges.js', assetsDir)), type: 'text/javascript' }],
   ['/app/styles.css', { content: await readFile(new URL('styles.css', assetsDir)), type: 'text/css' }],
 ]);
 const db = createSqliteDb(process.env['MINI_APP_TEST_DB_PATH']?.trim() || 'lanbeb-mini-app-test.db');

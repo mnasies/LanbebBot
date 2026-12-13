@@ -3,6 +3,7 @@
   "compilerOptions": {
     "rootDir": "src/mini-app",
     "outDir": "dist/mini-app/app",
+    "noEmitOnError": true,
     "declaration": false,
     "declarationMap": false,
     "sourceMap": false,

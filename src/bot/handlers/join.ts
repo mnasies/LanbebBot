@@ -1,11 +1,11 @@
 // Handler: browse public challenges, join commitment flow, and owner approval.
 import type { Bot, NextFunction } from 'grammy';
 import type { DbClient } from '../../core/db';
-import { countPublic, getById as getChallengeById, listPublic } from '../../core/models/challenge';
+import { getById as getChallengeById } from '../../core/models/challenge';
 import { listByMembership, type CommitmentInput } from '../../core/models/commitment';
 import { findByChallengeAndUser, listByChallenge } from '../../core/models/membership';
 import { findById as findUserById } from '../../core/models/user';
-import { getChallengeDetails, getChallengeRules } from '../../core/services/challenge';
+import { getChallengeDetails, getChallengeRules, getPublicChallengePage } from '../../core/services/challenge';
 import {
   reviewJoinRequest,
   submitJoinRequest,
@@ -37,18 +37,13 @@ import {
   sanitizeText,
 } from './start';
 
-const PAGE_SIZE = 5;
-
 async function showBrowsePage(
   ctx: BotContext,
   db: DbClient,
   page: number,
   useEdit: boolean
 ): Promise<void> {
-  const total = await countPublic(db);
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const safePage = Math.max(0, Math.min(page, totalPages - 1));
-  const challenges = await listPublic(db, PAGE_SIZE, safePage * PAGE_SIZE);
+  const { challenges, page: safePage, totalPages } = await getPublicChallengePage(db, page);
 
   const text =
     challenges.length > 0

@@ -1,0 +1,102 @@
+import type { DbClient } from '../core/db';
+import { listByMembership } from '../core/models/commitment';
+import { findByChallengeAndUser, listByChallenge } from '../core/models/membership';
+import {
+  getChallengeDetails,
+  getPublicChallengePage,
+  listChallengesForUser,
+  lookupInviteToken,
+  type ChallengeDetails,
+} from '../core/services/challenge';
+import type { Challenge, Membership, MembershipStatus } from '../core/types';
+import type {
+  ChallengeRole, MiniAppChallengeDetails, MiniAppChallengeList, MiniAppChallengeSummary, MiniAppPublicPage,
+} from '../mini-app/contracts';
+
+function roleFor(challenge: Challenge, viewerId: number, status?: MembershipStatus | null): ChallengeRole {
+  if (challenge.owner_id === viewerId) return 'owner';
+  if (status === 'approved') return 'member';
+  if (status === 'pending') return 'pending';
+  return 'visitor';
+}
+
+function summary(challenge: Challenge, role: ChallengeRole): MiniAppChallengeSummary {
+  return {
+    id: challenge.id,
+    name: challenge.name,
+    penaltyBirr: challenge.penalty_birr,
+    visibility: challenge.visibility,
+    status: challenge.status,
+    role,
+  };
+}
+
+export async function myChallenges(db: DbClient, viewerId: number): Promise<MiniAppChallengeList> {
+  const challenges = await listChallengesForUser(db, viewerId);
+  return {
+    challenges: challenges.map((item) => summary(item, roleFor(item, viewerId, item.membership_status))),
+  };
+}
+
+export async function publicChallenges(db: DbClient, viewerId: number, page: number): Promise<MiniAppPublicPage> {
+  const result = await getPublicChallengePage(db, page);
+  return {
+    ...result,
+    challenges: await Promise.all(result.challenges.map(async (item) => {
+      const membership = await findByChallengeAndUser(db, item.id, viewerId);
+      return summary(item, roleFor(item, viewerId, membership?.status));
+    })),
+  };
+}
+
+async function toDetails(
+  db: DbClient,
+  details: ChallengeDetails,
+  role: ChallengeRole,
+  membership: Membership | null,
+): Promise<MiniAppChallengeDetails> {
+  const { challenge, owner, rules, memberCount } = details;
+  const [pendingCount, needsInitialBooks] = await Promise.all([
+    role === 'owner' ? listByChallenge(db, challenge.id, 'pending').then((items) => items.length) : 0,
+    membership?.status === 'approved'
+      ? listByMembership(db, membership.id).then((items) => items.length === 0)
+      : false,
+  ]);
+  return {
+    ...summary(challenge, role),
+    description: challenge.description,
+    ownerName: owner ? (owner.username ? `@${owner.username}` : owner.first_name) : null,
+    startDate: challenge.start_date,
+    gracePeriodDays: challenge.grace_period_days,
+    memberCount,
+    rules: rules.map((rule) => ({ type: rule.rule_type, params: rule.params })),
+    pendingCount,
+    needsInitialBooks,
+  };
+}
+
+export async function challengeDetail(
+  db: DbClient, challengeId: number, viewerId: number,
+): Promise<MiniAppChallengeDetails | null> {
+  const [details, membership] = await Promise.all([
+    getChallengeDetails(db, challengeId),
+    findByChallengeAndUser(db, challengeId, viewerId),
+  ]);
+  if (!details) return null;
+  const role = roleFor(details.challenge, viewerId, membership?.status);
+  if (role === 'visitor' && (details.challenge.visibility !== 'public' || details.challenge.status !== 'active')) {
+    return null;
+  }
+  return toDetails(db, details, role, membership);
+}
+
+export async function invitePreview(db: DbClient, token: string, viewerId: number) {
+  const result = await lookupInviteToken(db, token);
+  if (result.status !== 'ok') return { status: result.status };
+  const { details } = result;
+  const membership = await findByChallengeAndUser(db, details.challenge.id, viewerId);
+  return {
+    status: 'ok' as const,
+    details: await toDetails(db, details, roleFor(details.challenge, viewerId, membership?.status), membership),
+  };
+}

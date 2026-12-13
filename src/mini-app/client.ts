@@ -1,8 +1,9 @@
 import type { MiniAppAccount, MiniAppSession } from './contracts';
+import { showChallenges } from './challenges.js';
 
 declare global {
   interface Window {
-    Telegram?: { WebApp?: { initData: string; ready(): void } };
+    Telegram?: { WebApp?: { initData: string; ready(): void; close?(): void } };
   }
 }
 
@@ -49,7 +50,8 @@ async function showAccount(): Promise<void> {
       username.hidden = false;
     }
     profile.hidden = false;
-    status.textContent = 'Signed in with Telegram.';
+    status.hidden = true;
+    showChallenges(token, webApp.close?.bind(webApp));
   } catch {
     status.textContent = 'Lanbeb could not load your account. Close and reopen it to try again.';
   }

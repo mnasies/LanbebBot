@@ -104,6 +104,12 @@
 - Exercised the built UI in mobile-size Chromium against both the Node/SQLite server and the local Worker/D1 server with a mocked Telegram bridge. The app displayed the authenticated profile on both runtimes. Opening the app directly in Chromium displayed the Telegram entry instructions.
 - Testing used only local fixtures. The remaining gate is opening the HTTPS Mini App from a separate test bot on a physical mobile Telegram client and confirming the account can reopen successfully.
 
+
+## Mini App migration — Phase 3
+
+- [x] Port My Challenges, public discovery, pagination, and role-aware challenge details. The user approved starting this phase while the Phase 2 mobile check remains open.
+- [ ] Verify the legacy invite handoff and record the Phase 3 gate results.
+
 ---
 
 ## Decisions / Notes Log

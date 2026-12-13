@@ -1,11 +1,13 @@
 // Business logic: challenge creation, rules, invite tokens.
 import { isValidDateString } from '../date';
 import type { DbClient, DbStatementSpec } from '../db';
+import { countPublic, listPublic } from '../models/challenge';
 import type {
   Challenge,
   ChallengeRule,
   ChallengeVisibility,
   InviteLink,
+  MembershipStatus,
   RuleType,
   User,
 } from '../types';
@@ -176,15 +178,23 @@ export async function getChallengeDetails(
 export async function listChallengesForUser(
   db: DbClient,
   userId: number
-): Promise<Challenge[]> {
-  return db.all<Challenge>(
-    `SELECT DISTINCT c.*
+): Promise<Array<Challenge & { membership_status: MembershipStatus | null }>> {
+  return db.all(
+    `SELECT c.*, m.status AS membership_status
      FROM challenges c
      LEFT JOIN memberships m ON m.challenge_id = c.id AND m.user_id = ?
      WHERE c.owner_id = ? OR m.status IN ('approved', 'pending')
      ORDER BY c.created_at DESC, c.id DESC`,
     [userId, userId]
   );
+}
+
+export async function getPublicChallengePage(db: DbClient, requestedPage: number) {
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(await countPublic(db) / pageSize));
+  const page = Math.max(0, Math.min(requestedPage, totalPages - 1));
+  const challenges = await listPublic(db, pageSize, page * pageSize);
+  return { challenges, page, totalPages };
 }
 
 export function generateInviteToken(): string {
