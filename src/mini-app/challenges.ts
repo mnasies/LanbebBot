@@ -1,9 +1,11 @@
 import type {
   ChallengeRole, MiniAppChallengeDetails, MiniAppChallengeList, MiniAppChallengeSummary,
   MiniAppError, MiniAppJoinRequest, MiniAppPublicPage,
+  MiniAppLogEntry, MiniAppReadingChallenges, MiniAppReadingOptions, MiniAppSavedLog,
 } from './contracts';
 import { booksForm, challengeForm } from './challenge-forms.js';
 import { button, element } from './dom.js';
+import { readingForm } from './logging.js';
 
 const roles: Record<ChallengeRole, string> = {
   owner: 'Owner',
@@ -71,6 +73,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
   const panel = document.querySelector<HTMLElement>('#challenge-panel')!;
   const mineTab = document.querySelector<HTMLButtonElement>('#my-challenges')!;
   const browseTab = document.querySelector<HTMLButtonElement>('#browse-challenges')!;
+  const logTab = document.querySelector<HTMLButtonElement>('#log-reading')!;
   let currentRequest = 0;
   area.hidden = false;
 
@@ -91,9 +94,10 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     });
   }
 
-  function select(tab?: 'mine' | 'browse') {
+  function select(tab?: 'mine' | 'browse' | 'log') {
     mineTab.setAttribute('aria-pressed', String(tab === 'mine'));
     browseTab.setAttribute('aria-pressed', String(tab === 'browse'));
+    logTab.setAttribute('aria-pressed', String(tab === 'log'));
   }
 
   function page(title: string, back?: () => void) {
@@ -276,6 +280,9 @@ export function showChallenges(token: string, closeApp?: () => void): void {
         ), invite),
         'primary-button'));
     }
+    if ((item.role === 'owner' || item.role === 'member') && item.status === 'active' && !item.needsInitialBooks) {
+      panel.append(button('Log reading', () => showReading(item, reload), 'primary-button'));
+    }
     if (item.role === 'owner') {
       panel.append(inviteAction(item.id));
       panel.append(button(
@@ -332,8 +339,60 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     });
   }
 
+  function showLogSelection() {
+    select('log');
+    void show('Log Reading', () => request<MiniAppReadingChallenges>('/api/me/loggable-challenges'), ({ challenges }) => {
+      if (!challenges.length) {
+        panel.append(element('p', 'notice', 'Join or create an active challenge to log reading.'));
+        return;
+      }
+      const list = element('div', 'challenge-list');
+      for (const item of challenges) {
+        list.append(button(item.name, () => showReading(item, showLogSelection), 'challenge-card'));
+      }
+      panel.append(list);
+    });
+  }
+
+  function showReading(item: { id: number; name: string }, back: () => void) {
+    const root = `/api/challenges/${item.id}`;
+    void show('Log reading', () => request<MiniAppReadingOptions>(`${root}/my-commitments`), (options) => {
+      const viewId = currentRequest;
+      panel.append(element('p', 'detail-state', options.name));
+      if (options.firstDate > options.lastDate) {
+        panel.append(element('p', 'notice', `Reading starts on ${options.firstDate} (EAT).`));
+        return;
+      }
+      if (!options.books.length) {
+        panel.append(element('p', 'notice', 'Set up your books to start logging.'));
+        panel.append(button('Open challenge', () => openChallenge(item.id, back), 'primary-button'));
+        return;
+      }
+
+      const logPath = (book: number, date: string) => `${root}/logs/${book}/${date}`;
+      panel.append(readingForm(options, {
+        load: (book, date) => request<{ entry: MiniAppLogEntry | null }>(logPath(book, date)),
+        save: (book, date, entry) => request<MiniAppSavedLog>(logPath(book, date), {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry),
+        }),
+        errorText: (error) => requestMessages(error).join(' '),
+        saved: (result) => {
+          if (viewId !== currentRequest) return;
+          page(result.wasUpdate ? 'Log updated' : 'Log saved', back);
+          panel.append(
+            element('p', 'notice', `${result.entry.pagesRead} pages recorded for ${result.date} (EAT).`),
+            element('p', 'notice', `${result.targetMet ? 'Daily target met.' : 'Daily progress.'} ${result.totalPagesOnDate}/${result.dailyTarget} pages.`),
+          );
+          if (result.entry.note) panel.append(element('p', 'notice', result.entry.note));
+          panel.append(button('Log again', () => showReading(item, back), 'primary-button'));
+        },
+      }));
+    }, back);
+  }
+
   mineTab.addEventListener('click', () => showMine());
   browseTab.addEventListener('click', () => showBrowse(0));
+  logTab.addEventListener('click', showLogSelection);
   const invite = new URLSearchParams(window.location.hash.slice(1).replace('?', '&')).get('invite');
   function showInvite(token: string) {
     select();
