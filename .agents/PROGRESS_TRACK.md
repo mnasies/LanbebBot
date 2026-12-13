@@ -142,7 +142,7 @@
 - [x] Build the Mini App logging and confirmation flow.
 - [x] Build member progress and recent reading views.
 - [x] Build the personal and challenge balance views.
-- [ ] Run chat and Mini App reading-log parity tests.
+- [x] Run chat and Mini App reading-log parity tests.
 - [ ] Run member progress, access, and balance parity tests.
 - [ ] Verify the migration suite and offline browser preview.
 
