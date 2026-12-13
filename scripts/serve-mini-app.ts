@@ -22,6 +22,7 @@ const assets = new Map([
   ['/app/dom.js', { content: await readFile(new URL('dom.js', assetsDir)), type: 'text/javascript' }],
   ['/app/logging.js', { content: await readFile(new URL('logging.js', assetsDir)), type: 'text/javascript' }],
   ['/app/member-progress.js', { content: await readFile(new URL('member-progress.js', assetsDir)), type: 'text/javascript' }],
+  ['/app/balances.js', { content: await readFile(new URL('balances.js', assetsDir)), type: 'text/javascript' }],
   ['/app/styles.css', { content: await readFile(new URL('styles.css', assetsDir)), type: 'text/css' }],
 ]);
 const db = createSqliteDb(process.env['MINI_APP_TEST_DB_PATH']?.trim() || 'lanbeb-mini-app-test.db');

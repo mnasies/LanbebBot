@@ -3,11 +3,13 @@ import type {
   MiniAppError, MiniAppJoinRequest, MiniAppPublicPage,
   MiniAppLogEntry, MiniAppReadingChallenges, MiniAppReadingOptions, MiniAppSavedLog,
   MiniAppMemberDetails, MiniAppMemberProgress,
+  MiniAppBalances, MiniAppChallengeBalance,
 } from './contracts';
 import { booksForm, challengeForm } from './challenge-forms.js';
 import { button, element } from './dom.js';
 import { readingForm } from './logging.js';
 import { memberDetails, memberList } from './member-progress.js';
+import { balanceSummary, challengeBalance } from './balances.js';
 
 const roles: Record<ChallengeRole, string> = {
   owner: 'Owner',
@@ -76,6 +78,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
   const mineTab = document.querySelector<HTMLButtonElement>('#my-challenges')!;
   const browseTab = document.querySelector<HTMLButtonElement>('#browse-challenges')!;
   const logTab = document.querySelector<HTMLButtonElement>('#log-reading')!;
+  const balancesTab = document.querySelector<HTMLButtonElement>('#my-balances')!;
   let currentRequest = 0;
   area.hidden = false;
 
@@ -96,10 +99,11 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     });
   }
 
-  function select(tab?: 'mine' | 'browse' | 'log') {
+  function select(tab?: 'mine' | 'browse' | 'log' | 'balances') {
     mineTab.setAttribute('aria-pressed', String(tab === 'mine'));
     browseTab.setAttribute('aria-pressed', String(tab === 'browse'));
     logTab.setAttribute('aria-pressed', String(tab === 'log'));
+    balancesTab.setAttribute('aria-pressed', String(tab === 'balances'));
   }
 
   function page(title: string, back?: () => void) {
@@ -287,6 +291,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     }
     if (item.role === 'owner' || item.role === 'member') {
       panel.append(button('Members & Reading', () => showMembers(item.id, item.name, reload), 'secondary-button'));
+      panel.append(button('Challenge balances', () => showChallengeBalance(item.id, reload), 'secondary-button'));
     }
     if (item.role === 'owner') {
       panel.append(inviteAction(item.id));
@@ -371,6 +376,20 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     }, back);
   }
 
+  function showBalances() {
+    select('balances');
+    void show('My Balances', () => request<MiniAppBalances>('/api/me/balances'), (view) => {
+      panel.append(balanceSummary(view, (id) => showChallengeBalance(id, showBalances)));
+    });
+  }
+
+  function showChallengeBalance(id: number, back: () => void) {
+    void show('Challenge balances', () => request<MiniAppChallengeBalance>(`/api/challenges/${id}/balance`), (view, heading) => {
+      heading.textContent = view.challengeName;
+      panel.append(challengeBalance(view));
+    }, back);
+  }
+
   function showReading(item: { id: number; name: string }, back: () => void) {
     const root = `/api/challenges/${item.id}`;
     void show('Log reading', () => request<MiniAppReadingOptions>(`${root}/my-commitments`), (options) => {
@@ -410,6 +429,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
   mineTab.addEventListener('click', () => showMine());
   browseTab.addEventListener('click', () => showBrowse(0));
   logTab.addEventListener('click', showLogSelection);
+  balancesTab.addEventListener('click', showBalances);
   const invite = new URLSearchParams(window.location.hash.slice(1).replace('?', '&')).get('invite');
   function showInvite(token: string) {
     select();
