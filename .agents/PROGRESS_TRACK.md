@@ -177,7 +177,7 @@
 ## Mini App visual refresh
 
 - [x] Follow Telegram light and dark mode and respond to theme changes.
-- [ ] Refresh the existing Mini App screens and verify them on staging.
+- [x] Apply the visual refresh to the existing Mini App screens. Verified 320px and 390px Chromium layouts, theme switching, and the existing flows with isolated data. The staging bot serves the rebuilt CSS and client. Physical Telegram review is pending.
 
 
 ---

@@ -10,21 +10,23 @@
   </head>
   <body>
     <main>
-      <h1>Lanbeb</h1>
-      <section id="profile" aria-labelledby="profile-name" hidden>
-        <div id="profile-initial" aria-hidden="true"></div>
-        <div>
-          <h2 id="profile-name"></h2>
-          <p id="username" hidden></p>
-        </div>
-      </section>
+      <header class="app-header">
+        <h1>Lanbeb</h1>
+        <section id="profile" aria-labelledby="profile-name" hidden>
+          <div id="profile-initial" aria-hidden="true"></div>
+          <div>
+            <h2 id="profile-name"></h2>
+            <p id="username" hidden></p>
+          </div>
+        </section>
+      </header>
       <p id="status" role="status">Connecting to Telegram…</p>
       <section id="challenges" hidden>
         <nav class="challenge-tabs" aria-label="Challenges">
-          <button type="button" id="my-challenges" aria-pressed="false">My Challenges</button>
-          <button type="button" id="browse-challenges" aria-pressed="false">Browse</button>
-          <button type="button" id="log-reading" aria-pressed="false">Log Reading</button>
-          <button type="button" id="my-balances" aria-pressed="false">My Balances</button>
+          <button type="button" id="my-challenges" aria-pressed="false"><span class="tab-icon icon-books" aria-hidden="true"></span>My Challenges</button>
+          <button type="button" id="browse-challenges" aria-pressed="false"><span class="tab-icon icon-compass" aria-hidden="true"></span>Browse</button>
+          <button type="button" id="log-reading" aria-pressed="false"><span class="tab-icon icon-pencil" aria-hidden="true"></span>Log Reading</button>
+          <button type="button" id="my-balances" aria-pressed="false"><span class="tab-icon icon-wallet" aria-hidden="true"></span>My Balances</button>
         </nav>
         <div id="challenge-panel" aria-live="polite"></div>
       </section>
