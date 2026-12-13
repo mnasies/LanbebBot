@@ -1,6 +1,6 @@
 # Mini App migration plan
 
-Move the existing Lanbeb bot workflows into a Telegram Mini App for the current group. Both interfaces should read and write the same records throughout the migration. Each phase has a test gate. Run it against staging and record the outcome before starting the next phase.
+Move the existing Lanbeb bot workflows into a Telegram Mini App for the current group. The bot and Mini App share the same database within each environment. Each phase has a test gate. Run it with isolated test data and record the outcome before starting the next phase.
 
 This is Stage 1 of the [public release plan](PUBLIC_RELEASE_PLAN.md#stage-1--migrate-the-existing-bot-to-the-mini-app). The migration covers feature parity. Personal dashboards across challenges, charts, book continuation, lifecycle controls, new notifications, penalty-free mode, and revised balance rules belong to later stages.
 
@@ -22,10 +22,10 @@ Sources for the inventory are the [registered bot handlers](../src/bot/index.ts#
 
 ### Hosting and data
 
-- Locate the current group’s authoritative database during Phase 1. If production uses Workers and D1, serve the Mini App assets and API from that Worker and use its existing D1 binding. If production uses Node and SQLite, run the same API and web assets in the Node deployment with the same SQLite database and an HTTPS origin for Telegram. Exercise the other adapter in tests. Treat a database relocation as a separate change.
+- Cloudflare Workers and D1 serve the current group. Keep production on its existing D1 binding. Use local SQLite for development and an isolated local D1 binding with synthetic data to verify Cloudflare compatibility. Keep the live Worker, webhook, bot menu, and D1 records outside development testing.
 - Use a small TypeScript browser client with regular HTML forms and CSS, plus a separate browser build configuration. Keep application code under `src/core/`, Telegram handlers under `src/bot/`, and put HTTP and browser code in separate folders. The client uses typed request and response shapes and never imports database code. The API is same-origin with the assets and uses the existing database client.
 - On Workers, reserve `/app/` for the Mini App, `/api/` for JSON, and preserve the current webhook URL and `/health`. Configure Worker and asset routing so missing API paths return an API error and webhook calls reach grammY. Use the current entry point and provider documentation to test the routing on staging. [Worker entry point](../src/worker.ts) · [Worker static asset routing](https://developers.cloudflare.com/workers/static-assets/binding/)
-- Keep the existing schema, IDs, invite tokens, and persisted chat sessions. The Mini App holds its form state separately from the bot’s Telegram session. A single seed dataset is sufficient for automated tests. Use a separate bot and database for live staging, with sanitized existing data when testing real migrations and rollbacks. [D1 schema](../migrations/0001_init.sql) · [SQLite schema](../src/core/db-sqlite.ts) · [Bot sessions](../src/bot/session.ts)
+- Keep the existing schema, IDs, invite tokens, and persisted chat sessions. The Mini App holds its form state separately from the bot’s Telegram session. Use one synthetic fixture for automated tests. Any Telegram integration test uses a separate test bot and an isolated database with local or synthetic data. [D1 schema](../migrations/0001_init.sql) · [SQLite schema](../src/core/db-sqlite.ts) · [Bot sessions](../src/bot/session.ts)
 
 ### Identity, access, and writes
 
@@ -47,18 +47,18 @@ Resource paths below are relative to `/api`. Path IDs select resources. The veri
 
 ## Phase 1 — Record the current behavior
 
-1. Record the active runtime, database binding or file, registered webhook URL if applicable, staging bot, and current deployment version. Use the README’s backup path for the active runtime and restore a copy in staging. Compare record counts and representative IDs, dates, invite tokens, reading logs, and challenge rules. [Deployment and backup instructions](README.md)
+1. Record the user-confirmed production runtime as Workers with D1, and the checkout baseline as the original bot revision. Use the README’s SQLite backup path to restore a local test copy and compare table contents. Verify the live webhook, deployment version, and production recovery separately before an authorized cutover. [Deployment and backup instructions](README.md)
 2. Build a test fixture with an owner, an approved member, a pending applicant, and an unrelated user. Seed public and private challenges, rules, a valid invite, expired and exhausted invites, zero-page and nonzero logs, and balances with amounts in both directions. Include an ended challenge and examples with multiple books. Use synthetic names and notes.
 3. Capture the current supported bot flows with a mocked Telegram API. Record fixture results as structured values for later comparisons, including row identity and page totals. Fix the time for date and balance comparisons. Capture the same baseline before and after midnight EAT and with positive grace so existing semantics are visible.
 
 **End-of-phase tests**
 
 - Run `npm run typecheck`. Run the bot against the synthetic SQLite fixture and confirm it can start, create, invite, request, approve, log, edit, show progress, and display balances. Capture the same domain assertions on local D1.
-- Restore a copy of the active data to staging and confirm a sample challenge, logs, and invite can still be found. Confirm the baseline plan identifies the production source of truth and contains expected results for later gates.
+- Restore a copy of the local SQLite database and compare table contents, including challenge rules, reading logs, and invites. Confirm the production source of truth is recorded and the baseline contains expected results for later gates.
 
 ## Phase 2 — Launch and authenticate the app in staging
 
-1. Add the browser build and a Telegram menu or welcome button to open the app. Keep the chat menu and commands available. Implement the session exchange and a minimal signed-in screen that displays the current account. Use the staging bot to register the HTTPS app URL. [Telegram Mini App launch methods](https://core.telegram.org/bots/webapps#implementing-mini-apps)
+1. Add the browser build and a Telegram menu or welcome button to open the app. Keep the chat menu and commands available. Implement the session exchange and a minimal signed-in screen that displays the current account. Use a separate test bot and an HTTPS URL that serves the local test app or isolated staging. [Telegram Mini App launch methods](https://core.telegram.org/bots/webapps#implementing-mini-apps)
 2. Add explicit routing for assets, API, health, and bot updates. Keep credentials on the server and omit launch data, session tokens, and invite tokens from logs. Provide a clear error screen when opened without a valid Telegram session.
 
 **End-of-phase tests**
@@ -100,7 +100,7 @@ Resource paths below are relative to `/api`. Path IDs select resources. The veri
 ## Phase 6 — Run the full parity test and switch the entry point
 
 1. Run the automated checks on SQLite and local D1, then walk the complete checklist on a staging Telegram bot from multiple accounts on mobile. Check app reopening, back navigation, loading and errors, existing links, and both directions of bot and app visibility.
-2. Rehearse the switch with a recent backup restored in staging. Introduce the Mini App entry point to the current group while keeping existing commands and callbacks accessible. Record user and data checks after the switch before making the app the main entry point.
+2. Rehearse the switch with a local or synthetic backup restored in isolation. Before an authorized production cutover, verify the live webhook, deployment version, D1 binding, and backup and recovery path. Introduce the Mini App entry point to the current group while keeping existing commands and callbacks accessible. Record user and data checks after the switch before making the app the main entry point.
 3. Rehearse rollback by removing or disabling the app entry point and continuing in chat. Keep the live database so records already saved from the app remain available. Reserve restoring a backup for a verified data problem, with a plan for preserving writes accepted since that backup.
 
 **End-of-phase tests**

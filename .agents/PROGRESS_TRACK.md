@@ -79,8 +79,8 @@
 - [x] Verify a local SQLite backup and restore against the current checkout’s database.
 - [x] Capture the synthetic bot and database baseline on SQLite and local D1.
 - [x] Run type checks for the app and baseline test.
-- [ ] Identify the production source of truth and verify a restore of that source in staging.
-- [ ] Review the full Phase 1 gate before starting Phase 2.
+- [x] Confirm the live group uses Cloudflare Workers and D1. Use the local SQLite copy and isolated D1 fixtures for implementation tests.
+- [ ] Review the verified Phase 1 baseline before starting Phase 2.
 
 ### Phase 1 baseline and restore results
 
@@ -88,7 +88,7 @@
 - `LANBEB_TEST_D1=1 node --import tsx --test tests/mini-app-baseline.test.ts` runs the mocked Telegram workflow against in-memory SQLite and an isolated local D1 binding. The combined run passed both backends and the SQLite restore check. D1 uses the project’s Wrangler toolchain in local mode. The optional `LANBEB_TEST_SQLITE_SOURCE` and `LANBEB_TEST_SQLITE_RESTORE` paths enable the restore check.
 - The fixture covers challenge creation and rules, invites, approval and rejection, first-time book setup, public pagination, zero and edited logs, member progress, and balance direction. The fixed-time assertions capture the existing EAT midnight and grace behavior for comparison during migration.
 - Restored a snapshot of the checkout’s `lanbeb.db` in a private temporary directory. The restored database passed SQLite integrity checking, and all table contents matched the source. This verifies the local SQLite file only.
-- The checkout includes both Node/SQLite and Worker/D1 configuration. Telegram webhook status timed out and Wrangler could not refresh its Cloudflare login. The live runtime and database, active deployment version, and staging restore from the live source are still unverified.
+- The user confirmed Cloudflare D1 holds the live group’s data. The checkout baseline is `fab688c`. Phase 1 verification uses the restored local SQLite file and a separate synthetic local D1 binding. Live webhook, deployed revision, and production recovery verification belong to Phase 6 before any production cutover.
 
 ---
 
