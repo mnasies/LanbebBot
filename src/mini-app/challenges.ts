@@ -2,10 +2,12 @@ import type {
   ChallengeRole, MiniAppChallengeDetails, MiniAppChallengeList, MiniAppChallengeSummary,
   MiniAppError, MiniAppJoinRequest, MiniAppPublicPage,
   MiniAppLogEntry, MiniAppReadingChallenges, MiniAppReadingOptions, MiniAppSavedLog,
+  MiniAppMemberDetails, MiniAppMemberProgress,
 } from './contracts';
 import { booksForm, challengeForm } from './challenge-forms.js';
 import { button, element } from './dom.js';
 import { readingForm } from './logging.js';
+import { memberDetails, memberList } from './member-progress.js';
 
 const roles: Record<ChallengeRole, string> = {
   owner: 'Owner',
@@ -283,6 +285,9 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     if ((item.role === 'owner' || item.role === 'member') && item.status === 'active' && !item.needsInitialBooks) {
       panel.append(button('Log reading', () => showReading(item, reload), 'primary-button'));
     }
+    if (item.role === 'owner' || item.role === 'member') {
+      panel.append(button('Members & Reading', () => showMembers(item.id, item.name, reload), 'secondary-button'));
+    }
     if (item.role === 'owner') {
       panel.append(inviteAction(item.id));
       panel.append(button(
@@ -352,6 +357,18 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       }
       panel.append(list);
     });
+  }
+
+  function showMembers(id: number, name: string, back: () => void) {
+    const path = `/api/challenges/${id}/members`;
+    const returnToMembers = () => showMembers(id, name, back);
+    void show('Members & Reading', () => request<MiniAppMemberProgress>(path), (result) => {
+      panel.append(element('p', 'detail-state', name), memberList(result, (memberId, memberName) => {
+        void show(memberName, () => request<MiniAppMemberDetails>(`${path}/${memberId}`), (details) => {
+          panel.append(memberDetails(details));
+        }, returnToMembers);
+      }));
+    }, back);
   }
 
   function showReading(item: { id: number; name: string }, back: () => void) {

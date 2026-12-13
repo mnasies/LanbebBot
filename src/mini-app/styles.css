@@ -187,6 +187,17 @@ button:disabled { opacity: 0.5; cursor: default; }
 .form-feedback p { line-height: 1.45; }
 .request-card { padding: 0.65rem 0 1rem; border-bottom: 1px solid var(--tg-theme-secondary-bg-color, #e0e7e1); }
 .request-card:last-child { border-bottom: 0; }
+.reading-summary {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--tg-theme-hint-color, #91a298);
+}
+.reading-summary h4 { margin: 0; }
+.reading-summary progress {
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+  accent-color: var(--tg-theme-button-color, #2a6850);
+}
 
 @media (prefers-color-scheme: dark) {
   .challenge-card { border-bottom-color: var(--tg-theme-secondary-bg-color, #33453a); }

@@ -140,7 +140,7 @@
 - [x] Expose approved-member progress and recent logs.
 - [x] Expose per-challenge and aggregate balances from the shared calculation.
 - [x] Build the Mini App logging and confirmation flow.
-- [ ] Build member progress and recent reading views.
+- [x] Build member progress and recent reading views.
 - [ ] Build the personal and challenge balance views.
 - [ ] Run chat and Mini App reading-log parity tests.
 - [ ] Run member progress, access, and balance parity tests.
