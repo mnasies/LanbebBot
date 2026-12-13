@@ -4,6 +4,7 @@ import { createOrUpdate, findById } from '../core/models/user';
 import { runChallengeAction, type Action } from './mini-app-actions';
 import { issueMiniAppSession, readMiniAppSession, verifyTelegramLaunch } from './mini-app-auth';
 import { challengeDetail, invitePreview, myChallenges, publicChallenges } from './mini-app-challenges';
+import { loggingRoute, runLogging } from './mini-app-logging';
 
 export interface MiniAppOptions {
   db: DbClient;
@@ -83,10 +84,11 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
 
   const challengeId = /^\/api\/challenges\/(\d+)$/.exec(path)?.[1];
   const challengeWrite = challengeAction(path, request.method);
+  const logging = loggingRoute(path);
   const isPost = path === '/api/session' || path === '/api/invites/preview';
   const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId);
-  if (!isPost && !isGet && !challengeWrite) return json({ error: 'not_found' }, 404);
-  const allow = challengeWrite?.allow ?? (isPost ? 'POST' : 'GET');
+  if (!isPost && !isGet && !challengeWrite && !logging) return json({ error: 'not_found' }, 404);
+  const allow = logging?.allow ?? challengeWrite?.allow ?? (isPost ? 'POST' : 'GET');
   if (!allow.split(', ').includes(request.method)) return json({ error: 'method_not_allowed' }, 405, allow);
 
   const token = options.botToken?.trim();
@@ -105,6 +107,12 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     const id = await readMiniAppSession(request.headers.get('Authorization'), secret);
     const user = id ? await findById(options.db, id) : null;
     if (!user) return json({ error: 'invalid_session' }, 401);
+
+    if (logging) {
+      const body = request.method === 'PUT' ? await readBody(request, maxFormRequestBytes) : null;
+      const result = await runLogging(options.db, user.id, logging, request.method, body);
+      return json(result.data, result.status);
+    }
 
     if (challengeWrite) {
       const body = request.method === 'POST' ? await readBody(request, maxFormRequestBytes) : null;

@@ -136,7 +136,7 @@
 ## Mini App migration — Phase 5
 
 - [x] Share reading-log access, date validation, and upsert behavior.
-- [ ] Expose reading options, existing entries, and log saves through the Mini App API.
+- [x] Expose reading options, existing entries, and log saves through the Mini App API.
 - [ ] Expose approved-member progress and recent logs.
 - [ ] Expose per-challenge and aggregate balances from the shared calculation.
 - [ ] Build the Mini App logging and confirmation flow.

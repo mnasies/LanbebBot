@@ -53,3 +53,29 @@ export interface MiniAppJoinRequest {
   username: string | null;
   books: Array<{ bookTitle: string; bookAuthor: string | null; totalPages: number; pagesPerDay: number }>;
 }
+
+export interface MiniAppReadingChallenges {
+  challenges: Array<{ id: number; name: string }>;
+}
+
+export interface MiniAppReadingOptions {
+  name: string;
+  firstDate: string;
+  lastDate: string;
+  dates: [string, string, string];
+  books: Array<{ id: number; title: string; pagesPerDay: number }>;
+}
+
+export interface MiniAppLogEntry {
+  pagesRead: number;
+  note: string | null;
+}
+
+export interface MiniAppSavedLog {
+  entry: MiniAppLogEntry;
+  date: string;
+  wasUpdate: boolean;
+  totalPagesOnDate: number;
+  dailyTarget: number;
+  targetMet: boolean;
+}
