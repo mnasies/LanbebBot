@@ -47,6 +47,12 @@ export interface LogReadingResult {
   targetMet: boolean;
 }
 
+export class ReadingLogError extends Error {
+  constructor(readonly code: 'not_found' | 'closed' | 'invalid_field', message: string) {
+    super(message);
+  }
+}
+
 export interface ChallengeMembershipItem {
   challenge: Challenge;
   membership: Membership;
@@ -123,48 +129,59 @@ export async function listApprovedChallengesForUser(
   }));
 }
 
+export async function getReadingOptions(db: DbClient, challengeId: number, userId: number) {
+  const [challenge, membership] = await Promise.all([
+    getChallengeById(db, challengeId),
+    findByChallengeAndUser(db, challengeId, userId),
+  ]);
+  if (!challenge) {
+    throw new ReadingLogError('not_found', 'Challenge not found.');
+  }
+  if (membership?.status !== 'approved') {
+    throw new ReadingLogError('not_found', 'You must be an approved member of this challenge to log reading.');
+  }
+  if (challenge.status !== 'active') {
+    throw new ReadingLogError('closed', `Cannot log reading for a ${challenge.status} challenge.`);
+  }
+  const commitments = await listCommitmentsByMembership(db, membership.id);
+  return { challenge, membership, commitments, today: todayEAT() };
+}
+
+export async function getEditableLog(
+  db: DbClient, input: Pick<LogReadingInput, 'userId' | 'challengeId' | 'commitmentId' | 'logDate'>,
+) {
+  const { challenge, membership, commitments, today } = await getReadingOptions(db, input.challengeId, input.userId);
+  if (!commitments.some((book) => book.id === input.commitmentId)) {
+    throw new ReadingLogError('not_found', 'Selected book commitment does not belong to your membership.');
+  }
+  if (!isValidDateString(input.logDate)) {
+    throw new ReadingLogError('invalid_field', 'Log date must be a valid YYYY-MM-DD date.');
+  }
+  if (input.logDate > today) {
+    throw new ReadingLogError('invalid_field', `Cannot log reading for a future date (${input.logDate}). Today in EAT is ${today}.`);
+  }
+  if (input.logDate < challenge.start_date) {
+    throw new ReadingLogError('invalid_field', `Cannot log reading before the challenge start date (${challenge.start_date}).`);
+  }
+  if (challenge.end_date && input.logDate > challenge.end_date) {
+    throw new ReadingLogError('invalid_field', `Cannot log reading after the challenge end date (${challenge.end_date}).`);
+  }
+  const existing = await getByKey(db, membership.id, input.commitmentId, input.logDate);
+  return { membership, commitments, existing };
+}
+
 export async function logReading(
   db: DbClient,
   input: LogReadingInput
 ): Promise<LogReadingResult> {
-  const challenge = await getChallengeById(db, input.challengeId);
-  if (!challenge) {
-    throw new Error('Challenge not found.');
+  const { membership, commitments, existing } = await getEditableLog(db, input);
+  if (!Number.isInteger(input.pagesRead) || input.pagesRead < 0 || input.pagesRead > 50_000) {
+    throw new ReadingLogError('invalid_field', 'Pages read must be a whole number between 0 and 50,000.');
   }
-  if (challenge.status !== 'active') {
-    throw new Error(`Cannot log reading for a ${challenge.status} challenge.`);
-  }
-
-  const membership = await findByChallengeAndUser(db, input.challengeId, input.userId);
-  if (!membership || membership.status !== 'approved') {
-    throw new Error('You must be an approved member of this challenge to log reading.');
+  if ((input.note?.trim().length ?? 0) > 300) {
+    throw new ReadingLogError('invalid_field', 'The note must be at most 300 characters.');
   }
 
-  if (!isValidDateString(input.logDate)) {
-    throw new Error('Log date must be a valid YYYY-MM-DD date.');
-  }
-  const today = todayEAT();
-  if (input.logDate > today) {
-    throw new Error(`Cannot log reading for a future date (${input.logDate}). Today in EAT is ${today}.`);
-  }
-  if (input.logDate < challenge.start_date) {
-    throw new Error(`Cannot log reading before the challenge start date (${challenge.start_date}).`);
-  }
-  if (challenge.end_date && input.logDate > challenge.end_date) {
-    throw new Error(`Cannot log reading after the challenge end date (${challenge.end_date}).`);
-  }
-
-  if (!Number.isInteger(input.pagesRead) || input.pagesRead < 0) {
-    throw new Error('Pages read must be a non-negative whole number.');
-  }
-
-  const commitments = await listCommitmentsByMembership(db, membership.id);
-  const commitment = commitments.find((c) => c.id === input.commitmentId);
-  if (!commitment) {
-    throw new Error('Selected book commitment does not belong to your membership.');
-  }
-
-  const existing = await getByKey(db, membership.id, input.commitmentId, input.logDate);
   const log = await upsert(db, {
     membershipId: membership.id,
     commitmentId: input.commitmentId,

@@ -132,6 +132,20 @@
 - Verified the built app in Chromium on isolated SQLite with a mocked Telegram bridge. The browser flow covered challenge creation, rule validation feedback, adding and removing draft books, invites, joining as a second reader, and owner approval. The offline Phase 4 preview includes a working sample Create Challenge form and saves example changes in memory.
 - The physical mobile Telegram launch check from Phase 2 remains open. Phase 5 begins after review.
 
+
+## Mini App migration — Phase 5
+
+- [x] Share reading-log access, date validation, and upsert behavior.
+- [ ] Expose reading options, existing entries, and log saves through the Mini App API.
+- [ ] Expose approved-member progress and recent logs.
+- [ ] Expose per-challenge and aggregate balances from the shared calculation.
+- [ ] Build the Mini App logging and confirmation flow.
+- [ ] Build member progress and recent reading views.
+- [ ] Build the personal and challenge balance views.
+- [ ] Run chat and Mini App reading-log parity tests.
+- [ ] Run member progress, access, and balance parity tests.
+- [ ] Verify the migration suite and offline browser preview.
+
 ---
 
 ## Decisions / Notes Log

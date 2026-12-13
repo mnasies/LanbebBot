@@ -70,7 +70,7 @@ export async function upsert(
   const now = new Date().toISOString();
   const cleanNote = input.note?.trim() || null;
 
-  await db.run(
+  const saved = await db.get<ReadingLog>(
     `INSERT INTO reading_logs (
       membership_id, commitment_id, log_date, pages_read, note, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -78,7 +78,8 @@ export async function upsert(
     DO UPDATE SET
       pages_read = excluded.pages_read,
       note = excluded.note,
-      updated_at = excluded.updated_at`,
+      updated_at = excluded.updated_at
+    RETURNING *`,
     [
       input.membershipId,
       input.commitmentId,
@@ -90,12 +91,6 @@ export async function upsert(
     ]
   );
 
-  const saved = await getByKey(
-    db,
-    input.membershipId,
-    input.commitmentId,
-    input.logDate
-  );
   if (!saved) {
     throw new Error('Failed to retrieve reading log after upsert.');
   }
