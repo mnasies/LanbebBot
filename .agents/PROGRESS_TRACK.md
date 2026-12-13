@@ -73,6 +73,13 @@
 - [x] 8.6 Full verification (typecheck, SQLite e2e, Worker + D1 mock)
 - [x] 8.7 Commit and push
 
+## Mini App migration — Phase 1
+
+- [x] Create the migration branch and move project Markdown into `.agents/`.
+- [ ] Identify the active deployment and rehearse a restore with existing data.
+- [ ] Capture the synthetic bot and database baseline on SQLite and local D1.
+- [ ] Run the Phase 1 gate and record the results for review.
+
 ---
 
 ## Decisions / Notes Log

@@ -106,3 +106,7 @@ Each stage is broken into small tasks with acceptance criteria (AC) and manual t
 | 8.5 | Add `src/worker.ts` (`webhookCallback` `'cloudflare-mod'`), `wrangler.toml`, and update `src/index.ts`, `package.json`, `README.md` | Worker compiles & handles Telegram webhook `POST` + `/health` | Test `worker.fetch` with mock D1 & secret token |
 | 8.6 | Run full verification suite (`npm run typecheck`, SQLite `DbClient` e2e test, Worker D1 mock test) | All checks pass with exit code 0 | Run verification suite |
 | 8.7 | Update `PROGRESS_TRACK.md`, commit, and push | Clean commit | `git log` |
+
+## Current work — Mini App migration
+
+Follow the [Mini App migration plan](MINI_APP_MIGRATION_PLAN.md) in phase order. Each phase ends with its documented tests and review under [RULES.md](RULES.md). The earlier stages above record the original bot implementation.
