@@ -2,6 +2,11 @@ name = "lanbeb-bot"
 main = "src/worker.ts"
 compatibility_date = "2025-01-01"
 
+[assets]
+directory = "./dist/mini-app"
+binding = "ASSETS"
+run_worker_first = true
+
 [[d1_databases]]
 binding = "DB"
 database_name = "lanbeb-db"

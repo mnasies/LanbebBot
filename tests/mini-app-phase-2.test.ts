@@ -124,6 +124,8 @@ test('Worker reserves Mini App routes and keeps health and the existing webhook 
     BOT_TOKEN: botToken,
     WEBHOOK_SECRET: 'fixture-webhook',
     BOT_INFO: JSON.stringify(botInfo),
+    MINI_APP_ENABLED: 'true',
+    MINI_APP_SESSION_SECRET: sessionSecret,
     ASSETS: {
       async fetch(request: Request) {
         return new Response(`asset ${new URL(request.url).pathname}`);
@@ -147,6 +149,18 @@ test('Worker reserves Mini App routes and keeps health and the existing webhook 
     body: JSON.stringify({ update_id: 1 }),
   }), env);
   assert.equal(webhook.status, 200);
+
+  const disabled = { ...env, MINI_APP_ENABLED: 'false' };
+  assert.equal((await worker.fetch(new Request(appUrl), disabled)).status, 404);
+  const unavailable = await worker.fetch(exchange(''), disabled);
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), { error: 'app_unavailable' });
+  assert.equal((await worker.fetch(new Request('https://lanbeb.example/health'), disabled)).status, 200);
+  assert.equal((await worker.fetch(new Request('https://lanbeb.example/previous-webhook', {
+    method: 'POST',
+    headers: { 'X-Telegram-Bot-Api-Secret-Token': env.WEBHOOK_SECRET },
+    body: JSON.stringify({ update_id: 2 }),
+  }), disabled)).status, 200);
 });
 
 test('the welcome message offers an opt-in private-chat launch and keeps the bot menu', async (t) => {

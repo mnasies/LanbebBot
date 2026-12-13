@@ -10,6 +10,7 @@ export interface Env {
   BOT_TOKEN: string;
   WEBHOOK_SECRET?: string;
   BOT_INFO?: string;
+  MINI_APP_ENABLED?: string;
   MINI_APP_URL?: string;
   MINI_APP_SESSION_SECRET?: string;
   ASSETS?: MiniAppOptions['assets'];
@@ -27,18 +28,19 @@ function parseBotInfo(raw?: string): BotConfig<BotContext>['botInfo'] | undefine
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const miniAppEnabled = env.MINI_APP_ENABLED === 'true';
 
     if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
       return new Response('Lanbeb Bot Worker OK', { status: 200 });
     }
 
     if (isMiniAppPath(url.pathname)) {
-      const token = env.BOT_TOKEN?.trim();
+      const token = miniAppEnabled ? env.BOT_TOKEN?.trim() : undefined;
       return handleMiniAppRequest(request, {
         db: createD1Db(env.DB),
-        botToken: env.BOT_TOKEN,
+        botToken: token,
         sessionSecret: env.MINI_APP_SESSION_SECRET,
-        assets: env.ASSETS,
+        assets: miniAppEnabled ? env.ASSETS : undefined,
         telegram: token ? new Api(token) : undefined,
         botUsername: parseBotInfo(env.BOT_INFO)?.username,
       });
@@ -58,7 +60,7 @@ export default {
     const db = createD1Db(env.DB);
     const bot = createBot(token, db, {
       botInfo: parseBotInfo(env.BOT_INFO),
-      miniAppUrl: env.ASSETS && env.MINI_APP_SESSION_SECRET?.trim() ? env.MINI_APP_URL : undefined,
+      miniAppUrl: miniAppEnabled && env.ASSETS && env.MINI_APP_SESSION_SECRET?.trim() ? env.MINI_APP_URL : undefined,
     });
 
     const handleWebhook = webhookCallback(bot, 'cloudflare-mod', {

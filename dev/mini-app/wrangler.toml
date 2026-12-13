@@ -2,6 +2,9 @@ name = "lanbeb-mini-app-local"
 main = "../../src/worker.ts"
 compatibility_date = "2025-01-01"
 
+[vars]
+MINI_APP_ENABLED = "true"
+
 [assets]
 directory = "../../dist/mini-app"
 binding = "ASSETS"
