@@ -28,6 +28,13 @@ export interface RuleInput {
   params: Record<string, unknown>;
 }
 
+export function minimumRules(minBooks?: number, minPages?: number): RuleInput[] {
+  const rules: RuleInput[] = [];
+  if (minBooks !== undefined) rules.push({ ruleType: 'min_books', params: { count: minBooks } });
+  if (minPages !== undefined) rules.push({ ruleType: 'min_pages_per_day', params: { pages: minPages } });
+  return rules;
+}
+
 export interface ChallengeDetails {
   challenge: Challenge;
   rules: ChallengeRule[];
@@ -46,7 +53,8 @@ export type InviteLookupResult =
  */
 export async function createChallenge(
   db: DbClient,
-  input: CreateChallengeInput
+  input: CreateChallengeInput,
+  rules: RuleInput[] = [],
 ): Promise<Challenge> {
   const name = input.name.trim();
   if (!name) {
@@ -95,6 +103,11 @@ export async function createChallenge(
             VALUES (last_insert_rowid(), ?, 'approved', ?, ?)`,
       params: [input.ownerId, now, now],
     },
+    // The new challenge remains the most recent challenge throughout this batch.
+    ...rules.map((rule) => ({
+      sql: 'INSERT INTO challenge_rules (challenge_id, rule_type, params) VALUES ((SELECT MAX(id) FROM challenges), ?, ?)',
+      params: [rule.ruleType, JSON.stringify(rule.params)],
+    })),
   ]);
 
   const challengeId = Number(results[0]?.lastRowId ?? 0);

@@ -8,13 +8,12 @@ import {
   listByChallenge,
 } from '../../core/models/membership';
 import {
-  addRules,
   createChallenge,
   createInviteLink,
   getChallengeDetails,
   listChallengesForUser,
   lookupInviteToken,
-  type RuleInput,
+  minimumRules,
 } from '../../core/services/challenge';
 import type { ChallengeVisibility } from '../../core/types';
 import {
@@ -278,6 +277,7 @@ export async function handleInviteStart(
 
   const user = await ensureUser(ctx, db);
   const { details } = result;
+  ctx.session.draft.challengeId = details.challenge.id;
   const existingMembership = user
     ? await findByChallengeAndUser(db, details.challenge.id, user.id)
     : null;
@@ -331,24 +331,7 @@ async function handleCreateConfirm(ctx: BotContext, db: DbClient): Promise<void>
     startDate: draft.start_date,
     gracePeriodDays: draft.grace_period_days,
     visibility: draft.visibility,
-  });
-
-  const ruleInputs: RuleInput[] = [];
-  if (draft.rules?.min_books !== undefined) {
-    ruleInputs.push({
-      ruleType: 'min_books',
-      params: { count: draft.rules.min_books },
-    });
-  }
-  if (draft.rules?.min_pages_per_day !== undefined) {
-    ruleInputs.push({
-      ruleType: 'min_pages_per_day',
-      params: { pages: draft.rules.min_pages_per_day },
-    });
-  }
-  if (ruleInputs.length > 0) {
-    await addRules(db, challenge.id, ruleInputs);
-  }
+  }, minimumRules(draft.rules?.min_books, draft.rules?.min_pages_per_day));
 
   resetSession(ctx.session);
   await safeAnswerCallback(ctx, 'Challenge created!');

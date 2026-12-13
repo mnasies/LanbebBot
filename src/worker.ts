@@ -1,5 +1,5 @@
 // Cloudflare Worker webhook entrypoint for Lanbeb Bot (uses D1 + grammY cloudflare-mod).
-import { BotError, webhookCallback, type BotConfig } from 'grammy';
+import { Api, BotError, webhookCallback, type BotConfig } from 'grammy';
 import { createBot } from './bot/index';
 import type { BotContext } from './bot/session';
 import { createD1Db, type D1DatabaseLike } from './core/db';
@@ -33,11 +33,14 @@ export default {
     }
 
     if (isMiniAppPath(url.pathname)) {
+      const token = env.BOT_TOKEN?.trim();
       return handleMiniAppRequest(request, {
         db: createD1Db(env.DB),
         botToken: env.BOT_TOKEN,
         sessionSecret: env.MINI_APP_SESSION_SECRET,
         assets: env.ASSETS,
+        telegram: token ? new Api(token) : undefined,
+        botUsername: parseBotInfo(env.BOT_INFO)?.username,
       });
     }
 

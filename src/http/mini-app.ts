@@ -1,5 +1,7 @@
 import type { DbClient } from '../core/db';
+import type { TelegramJoinApi } from '../bot/join-notifications';
 import { createOrUpdate, findById } from '../core/models/user';
+import { runChallengeAction, type Action } from './mini-app-actions';
 import { issueMiniAppSession, readMiniAppSession, verifyTelegramLaunch } from './mini-app-auth';
 import { challengeDetail, invitePreview, myChallenges, publicChallenges } from './mini-app-challenges';
 
@@ -8,9 +10,12 @@ export interface MiniAppOptions {
   botToken?: string;
   sessionSecret?: string;
   assets?: { fetch(request: Request): Promise<Response> };
+  telegram?: TelegramJoinApi;
+  botUsername?: string;
 }
 
-const maxSessionRequestBytes = 16 * 1024;
+const maxLaunchRequestBytes = 16 * 1024;
+const maxFormRequestBytes = 64 * 1024;
 
 export function isMiniAppPath(path: string): boolean {
   return path === '/app' || path.startsWith('/app/') || path === '/api' || path.startsWith('/api/');
@@ -22,7 +27,7 @@ function json(data: unknown, status = 200, allow?: string): Response {
   return Response.json(data, { status, headers });
 }
 
-async function readStringField(request: Request, key: string): Promise<string | null> {
+async function readBody(request: Request, maxBytes: number): Promise<Record<string, unknown> | null> {
   const type = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
   if (type !== 'application/json' || !request.body) return null;
   const reader = request.body.getReader();
@@ -34,21 +39,36 @@ async function readStringField(request: Request, key: string): Promise<string | 
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > maxSessionRequestBytes) {
+      if (total > maxBytes) {
         // Do not wait for an upstream request to finish streaming.
         void reader.cancel().catch(() => {});
         return null;
       }
       body += decoder.decode(value, { stream: true });
     }
-    const data = JSON.parse(body + decoder.decode()) as Record<string, unknown> | null;
-    const value = data?.[key];
-    return typeof value === 'string' ? value : null;
+    const data: unknown = JSON.parse(body + decoder.decode());
+    return data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : null;
   } catch {
     return null;
   } finally {
     reader.releaseLock();
   }
+}
+
+function challengeAction(path: string, method: string): { action: Action; allow: string } | null {
+  if (path === '/api/challenges' && method !== 'GET') return { action: { kind: 'create' }, allow: 'GET, POST' };
+  const [, challenge, operation, decision] = /^\/api\/challenges\/(\d+)\/(invites|commitments|join-requests)(?:\/(\d+)\/decision)?$/.exec(path) ?? [];
+  const challengeId = Number(challenge);
+  if (!Number.isSafeInteger(challengeId) || challengeId <= 0) return null;
+  if (decision !== undefined) {
+    const membershipId = Number(decision);
+    return operation === 'join-requests' && Number.isSafeInteger(membershipId) && membershipId > 0
+      ? { action: { kind: 'decision', challengeId, membershipId }, allow: 'POST' } : null;
+  }
+  if (operation === 'join-requests') {
+    return { action: { kind: method === 'GET' ? 'queue' : 'join', challengeId }, allow: 'GET, POST' };
+  }
+  return { action: { kind: operation === 'invites' ? 'invite' : 'setup', challengeId }, allow: 'POST' };
 }
 
 export async function handleMiniAppRequest(request: Request, options: MiniAppOptions): Promise<Response> {
@@ -62,11 +82,12 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
   }
 
   const challengeId = /^\/api\/challenges\/(\d+)$/.exec(path)?.[1];
+  const challengeWrite = challengeAction(path, request.method);
   const isPost = path === '/api/session' || path === '/api/invites/preview';
   const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId);
-  if (!isPost && !isGet) return json({ error: 'not_found' }, 404);
-  const method = isPost ? 'POST' : 'GET';
-  if (request.method !== method) return json({ error: 'method_not_allowed' }, 405, method);
+  if (!isPost && !isGet && !challengeWrite) return json({ error: 'not_found' }, 404);
+  const allow = challengeWrite?.allow ?? (isPost ? 'POST' : 'GET');
+  if (!allow.split(', ').includes(request.method)) return json({ error: 'method_not_allowed' }, 405, allow);
 
   const token = options.botToken?.trim();
   const secret = options.sessionSecret?.trim();
@@ -74,8 +95,8 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
 
   try {
     if (path === '/api/session') {
-      const initData = await readStringField(request, 'initData');
-      const identity = initData ? await verifyTelegramLaunch(initData, token) : null;
+      const initData = (await readBody(request, maxLaunchRequestBytes))?.['initData'];
+      const identity = typeof initData === 'string' ? await verifyTelegramLaunch(initData, token) : null;
       if (!identity) return json({ error: 'invalid_launch' }, 401);
       const user = await createOrUpdate(options.db, identity);
       return json({ token: await issueMiniAppSession(user.id, secret) });
@@ -84,6 +105,12 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     const id = await readMiniAppSession(request.headers.get('Authorization'), secret);
     const user = id ? await findById(options.db, id) : null;
     if (!user) return json({ error: 'invalid_session' }, 401);
+
+    if (challengeWrite) {
+      const body = request.method === 'POST' ? await readBody(request, maxFormRequestBytes) : null;
+      const result = await runChallengeAction(challengeWrite.action, body, { ...options, actor: user });
+      return json(result.data, result.status);
+    }
 
     if (path === '/api/me/challenges') return json(await myChallenges(options.db, user.id));
     if (path === '/api/challenges') {
@@ -101,7 +128,8 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
       return detail ? json(detail) : json({ error: 'not_found' }, 404);
     }
     if (path === '/api/invites/preview') {
-      const inviteToken = (await readStringField(request, 'token'))?.trim();
+      const input = (await readBody(request, maxLaunchRequestBytes))?.['token'];
+      const inviteToken = typeof input === 'string' ? input.trim() : null;
       if (!inviteToken || inviteToken.length > 128) return json({ error: 'invalid_invite' }, 404);
       const result = await invitePreview(options.db, inviteToken, user.id);
       switch (result.status) {

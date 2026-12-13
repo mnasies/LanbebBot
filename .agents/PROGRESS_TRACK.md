@@ -118,6 +118,12 @@
 - Exercised the API and mobile-size Chromium against both local runtimes. Verified switching between My Challenges and Browse, opening a detail and returning to the same page, opening an invite, returning to the bot, and the expired-link state. The original Telegram invite still opens the chat join flow.
 - Built and verified an offline preview from the current browser code and sample API responses. The Phase 2 launch check on a physical mobile Telegram client remains open. Phase 4 begins after review.
 
+
+## Mini App migration — Phase 4
+
+- [x] Migrate challenge creation, book setup, joining, invite generation, and request decisions through shared chat and Mini App services.
+- [ ] Wire and verify the Mini App forms and owner queue.
+
 ---
 
 ## Decisions / Notes Log

@@ -4,7 +4,7 @@ import type { DbClient } from '../db';
 import { getById as getChallengeById } from '../models/challenge';
 import {
   listByMembership as listCommitmentsByMembership,
-  replaceForMembership,
+  insertInitialCommitments,
   type CommitmentInput,
 } from '../models/commitment';
 import {
@@ -191,23 +191,26 @@ export async function setInitialCommitmentsForApprovedMember(
   challengeId: number,
   userId: number,
   items: CommitmentInput[]
-): Promise<{ ok: true; commitments: Commitment[] } | { ok: false; reasons: string[] }> {
+): Promise<{ ok: true; commitments: Commitment[] } | {
+  ok: false; code: 'not_approved' | 'already_set_up' | 'invalid_commitment'; reasons: string[];
+}> {
   const membership = await findByChallengeAndUser(db, challengeId, userId);
   if (!membership || membership.status !== 'approved') {
-    return { ok: false, reasons: ['You are not an approved member of this challenge.'] };
+    return { ok: false, code: 'not_approved', reasons: ['You are not an approved member of this challenge.'] };
   }
   const existing = await listCommitmentsByMembership(db, membership.id);
   if (existing.length > 0) {
-    return { ok: false, reasons: ['Commitments are already set for this challenge.'] };
+    return { ok: false, code: 'already_set_up', reasons: ['Commitments are already set for this challenge.'] };
   }
 
   const rules = await getChallengeRules(db, challengeId);
   const validation = validateCommitments(rules, items);
   if (!validation.valid) {
-    return { ok: false, reasons: validation.reasons };
+    return { ok: false, code: 'invalid_commitment', reasons: validation.reasons };
   }
 
-  const created = await replaceForMembership(db, membership.id, items);
+  const created = await insertInitialCommitments(db, membership.id, items);
+  if (!created) return { ok: false, code: 'already_set_up', reasons: ['Books are already set up or the membership changed.'] };
   return { ok: true, commitments: created };
 }
 

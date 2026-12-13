@@ -7,6 +7,8 @@ import { mainMenuKeyboard } from '../keyboards';
 import { resetSession, type BotContext } from '../session';
 import { handleInviteStart } from './challenge';
 
+export { sanitizeText } from '../../core/input';
+
 export async function ensureUser(
   ctx: BotContext,
   db: DbClient
@@ -21,10 +23,6 @@ export async function ensureUser(
     last_name: ctx.from.last_name ?? null,
     username: ctx.from.username ?? null,
   });
-}
-
-export function sanitizeText(text: string): string {
-  return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
 }
 
 export function parseIntInRange(text: string, min: number, max: number): number | null {
