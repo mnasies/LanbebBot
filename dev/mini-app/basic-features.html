@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lanbeb basic features prototype</title>
+  <link rel="stylesheet" href="../../src/mini-app/styles.css">
+  <style>
+    main { max-width: 29rem; padding-bottom: 5.5rem; }
+    .app-header { padding-bottom: .8rem; }
+    .avatar { border: 0; background: var(--tint); color: var(--accent); border-radius: 50%; width: 2.75rem; height: 2.75rem; font-weight: 700; }
+    .preview-controls { padding: .8rem; background: var(--surface); border-radius: var(--radius); }
+    .preview-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: .65rem; }
+    .preview-controls > summary { cursor: pointer; font-size: .83rem; color: var(--muted); }
+    .preview-controls label { margin-top: .5rem; }
+    .preview-controls select { font-size: .84rem; }
+    h2 { font-size: 1.48rem; letter-spacing: -.03em; line-height: 1.2; }
+    h3 { font-size: 1rem; }
+    .section { margin-top: 1rem; display: grid; gap: .6rem; }
+    .tile { border-radius: var(--radius); background: var(--surface); padding: .9rem; }
+    .tile > p + p { margin-top: .25rem; }
+    .kicker { color: var(--accent); font-weight: 650; font-size: .77rem; }
+    .book { font-size: 1.12rem; font-weight: 700; }
+    .label { font-size: .8rem; color: var(--muted); }
+    .actions { display: flex; gap: .45rem; flex-wrap: wrap; margin-top: .75rem; }
+    .actions .primary-button { flex: 1; }
+    .actions .secondary-button { flex: 1; }
+    .stats { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; }
+    .stats strong { font-size: 1.22rem; font-variant-numeric: tabular-nums; }
+    progress { display: block; width: 100%; height: .45rem; margin: .5rem 0; border: 0; border-radius: 1rem; overflow: hidden; background: var(--tint); }
+    progress::-webkit-progress-bar { background: var(--tint); }
+    progress::-webkit-progress-value { background: var(--accent); }
+    progress::-moz-progress-bar { background: var(--accent); }
+    .tabs { box-sizing: border-box; position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 31rem); display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem 1rem 0 0; padding: .45rem .5rem max(.45rem, env(safe-area-inset-bottom)); }
+    .tabs button { min-height: 2.75rem; background: transparent; border: 0; border-radius: .65rem; }
+    .tabs [aria-current] { background: var(--tint); color: var(--accent); font-weight: 700; }
+    .selection { display: flex; gap: .35rem; flex-wrap: wrap; }
+    .selection [aria-pressed="true"] { color: var(--accent); background: var(--tint); border-color: transparent; }
+    .submit { width: 100%; }
+    .callout { background: var(--tint); color: var(--accent); border-radius: .65rem; font-size: .88rem; padding: .7rem; }
+    .empty { margin-top: .6rem; color: var(--muted); }
+    output { display: block; }
+  </style>
+</head>
+<body>
+<main>
+  <header class="app-header">
+    <h1>Lanbeb</h1>
+    <button type="button" class="avatar" data-view="Profile" aria-label="Profile">M</button>
+  </header>
+  <details open class="preview-controls">
+    <summary>Interactive prototype · sample data</summary>
+    <div class="preview-options">
+      <label class="form-field">Start screen
+        <select id="layout"><option>Today</option><option>Challenges</option><option>Library</option></select>
+      </label>
+      <label class="form-field">Reader scenario
+        <select id="scenario">
+          <option value="single">One active challenge</option>
+          <option value="multiple">Multiple challenges</option>
+          <option value="new">First visit</option>
+          <option value="invite">Open an invite</option>
+          <option value="pending">Pending approval</option>
+          <option value="complete">Daily goal met</option>
+        </select>
+      </label>
+    </div>
+  </details>
+  <div id="challenge-panel"></div>
+  <nav class="tabs" aria-label="App navigation"></nav>
+</main>
+<script>
+  const panel = document.querySelector('#challenge-panel');
+  const tabs = document.querySelector('.tabs');
+  const layout = document.querySelector('#layout');
+  const scenario = document.querySelector('#scenario');
+  const sampleDate = '2026-12-15';
+  const challengeTitle = 'Evening Reading Circle';
+  const inviteTitle = 'Weekend Readers';
+  const sampleBook = 'The Book of Disquiet';
+  let goals, logs, application, activity, enrollmentOpen, challengeName, penalty, view, back, libraryTab, selectedGoal, notice;
+
+  const safe = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  const button = (label, target, style = 'secondary-button') =>
+    `<button type="button" class="${style}" data-view="${target}">${label}</button>`;
+  const intro = (title, subtitle = '') =>
+    `<h2>${title}</h2>${subtitle && `<p class="detail-state">${subtitle}</p>`}`;
+  const progress = (current, target) =>
+    `<progress aria-label="Reading progress" value="${current}" max="${target}"></progress>`;
+
+  function reset() {
+    const primary = { challenge: challengeTitle, book: sampleBook, start: 80, total: 240, target: 20 };
+    const secondary = { challenge: 'Morning Pages', book: 'A Field Guide to Getting Lost', start: 46, total: 209, target: 12 };
+    goals = ['new', 'invite', 'pending'].includes(scenario.value) ? [] :
+      scenario.value === 'multiple' ? [primary, secondary] : [primary];
+    logs = new Map(scenario.value === 'complete' ? [[0, { pages: 20, note: '' }]] : []);
+    application = scenario.value === 'pending' ? { title: sampleBook, start: 80 } : null;
+    activity = 'Active';
+    enrollmentOpen = true;
+    penalty = 0;
+    challengeName = challengeTitle;
+    selectedGoal = 0;
+    libraryTab = 'Reading';
+    notice = '';
+    back = layout.value;
+    show(scenario.value === 'invite' ? 'Invite' : layout.value);
+  }
+
+  function logButton(index, label = logs.has(index) ? 'Edit today’s log' : 'Log today') {
+    return `<button type="button" data-goal="${index}" class="primary-button">${label}</button>`;
+  }
+
+  function goalCards() {
+    const order = goals.map((goal, index) => ({ goal, index, pages: logs.get(index)?.pages ?? 0 }))
+      .filter(({ index }) => index !== 0 || activity === 'Active');
+    order.sort((a, b) => (a.pages >= a.goal.target) - (b.pages >= b.goal.target));
+    return order.map(({ goal, index, pages }) => `<article class="tile">
+      <p class="kicker">${safe(index === 0 ? challengeName : goal.challenge)}</p>
+      <h3 class="book">${safe(goal.book)}</h3>
+      <p class="label">Page ${goal.start + pages} of ${goal.total}</p>
+      <div class="stats"><strong>${pages} / ${goal.target}</strong><span class="label">${pages >= goal.target ? 'Goal met' : 'pages today'}</span></div>
+      ${progress(pages, goal.target)}
+      <div class="actions">${logButton(index)}${index === 0 ? button('Group progress', 'Members') : ''}</div>
+    </article>`).join('');
+  }
+
+  function newReader() {
+    return `<p class="empty">Join with a friend’s invite or create a challenge for your group.</p>
+      <div class="actions">${button('Join a challenge', 'Browse', 'primary-button')}${button('Create a challenge', 'Create')}</div>`;
+  }
+
+  function pending() {
+    return application ? `<article class="tile"><p class="kicker">Pending approval</p><h3>${inviteTitle}</h3>
+      <p class="detail-state">${safe(application.title)} · Resume at page ${application.start + 1}</p></article>` : '';
+  }
+
+  function library() {
+    const filters = ['Reading', 'Completed', 'History'].map(label => `<button type="button" class="secondary-button"
+      data-filter="${label}" aria-pressed="${libraryTab === label}">${label}</button>`).join('');
+    let content;
+    if (libraryTab === 'Completed') {
+      content = '<article class="tile"><h3>A Room of One’s Own</h3><p class="detail-state">112 of 112 pages · Completed</p></article>';
+    } else if (libraryTab === 'History') {
+      const items = [...logs].map(([index, entry]) => `<article class="tile">
+        <h3>${safe(goals[index].book)}</h3><p class="detail-state">15 Dec · ${entry.pages} pages · ${safe(goals[index].challenge)}</p>
+        ${entry.note ? `<p>${safe(entry.note)}</p>` : ''}</article>`).join('');
+      content = items || '<p class="empty">Reading logs will appear here after you save one.</p>';
+    } else {
+      content = goals.map((goal, index) => `<article class="tile"><h3>${safe(goal.book)}</h3>
+        <p class="detail-state">${safe(goal.challenge)} · Page ${goal.start + (logs.get(index)?.pages ?? 0)} of ${goal.total}</p>
+        ${index !== 0 || activity === 'Active' ? `<div class="actions">${logButton(index, 'Continue reading')}</div>` : `<p class="label">Challenge ${activity.toLowerCase()}</p>`}</article>`).join('') || '<p class="empty">Books from your challenges will appear here.</p>';
+    }
+    return `${intro('Library', 'Books and reading history')}<div class="section">
+      <div class="selection" aria-label="Library filters">${filters}</div>${content}</div>`;
+  }
+
+  function editor() {
+    const goal = goals[selectedGoal];
+    const entry = logs.get(selectedGoal);
+    return `${intro(entry ? 'Edit today’s log' : 'Log today', safe(selectedGoal === 0 ? challengeName : goal.challenge))}
+      <form class="challenge-form" data-form="log">
+        <p class="kicker">${safe(goal.book)}</p>
+        <label class="form-field">Date (EAT)<input name="date" type="date" value="${sampleDate}" disabled></label>
+        <label class="form-field">Pages read<input name="pages" type="number" min="0" max="${goal.total - goal.start}" value="${entry?.pages ?? ''}" inputmode="numeric" required></label>
+        <label class="form-field">Note (optional, private)<textarea name="note" rows="2">${safe(entry?.note ?? '')}</textarea></label>
+        <button type="submit" class="primary-button submit">Save log</button>
+      </form>`;
+  }
+
+  function manage() {
+    return `${intro('Manage challenge', safe(challengeName))}
+      <form class="challenge-form" data-form="manage">
+        <label class="form-field">Name<input name="title" required maxlength="100" value="${safe(challengeName)}"></label>
+        <button type="submit" class="primary-button">Save changes</button>
+      </form>
+      <div class="section">
+        <article class="tile"><h3>Enrollment</h3><p class="detail-state">${enrollmentOpen ? 'Accepting applications' : 'Applications closed'}</p>
+          <div class="actions"><button type="button" class="secondary-button" data-action="enrollment">${enrollmentOpen ? 'Close enrollment' : 'Open enrollment'}</button></div></article>
+        <article class="tile"><h3>Activity</h3><p class="detail-state">${activity}</p><div class="actions">
+          ${activity === 'Active' ? '<button type="button" class="secondary-button" data-action="Paused">Pause</button>' : ''}
+          ${activity === 'Paused' ? '<button type="button" class="secondary-button" data-action="Active">Resume</button><button type="button" class="secondary-button" data-action="Archived">Archive</button>' : ''}
+          ${activity === 'Archived' ? '<button type="button" class="secondary-button" data-action="Paused">Restore</button>' : ''}</div>
+          <p class="detail-state">Deletion is unavailable for this sample with reading history.</p>
+        </article>
+      </div>`;
+  }
+
+  function display() {
+    switch (view) {
+      case 'Today':
+        return `${intro('Today', '15 December · East Africa Time')}
+          <div class="section">${goalCards()}${pending()}${!goals.length && !application ? newReader() : ''}</div>`;
+      case 'Challenges':
+        return `${intro('Challenges')}<div class="actions">${button('Create', 'Create', 'primary-button')}${button('Browse', 'Browse')}</div>
+          <div class="section">${goals.length ? `<article class="tile"><p class="kicker">Owner · ${activity}</p><h3>${safe(challengeName)}</h3>
+          <div class="actions">${button('Open challenge', 'Challenge')}${activity === 'Active' ? logButton(0) : ''}</div></article>` : !application ? newReader() : ''}${pending()}</div>`;
+      case 'Library': return library();
+      case 'Profile':
+        return `${intro('Mina', 'Your reading records and account')}<div class="section"><article class="tile"><h3>Personal reading</h3>
+          <div class="actions">${button('Open Library', 'Library')}</div></article></div>`;
+      case 'Browse':
+        return `${intro('Browse challenges')}<div class="section"><article class="tile"><h3>${inviteTitle}</h3>
+          <p class="detail-state">15 pages a day · No penalty</p><div class="actions">${button('View challenge', 'Invite', 'primary-button')}</div></article></div>`;
+      case 'Invite':
+        return `${intro(inviteTitle, '15 pages a day · No penalty')}
+          <p class="notice">Approved members can see your challenge progress. Reading notes are private in this prototype.</p>
+          <div class="actions">${button('Request to join', 'Join', 'primary-button')}</div>`;
+      case 'Join':
+        return `${intro('Your book', inviteTitle)}<form class="challenge-form" data-form="join">
+          <label class="form-field">Book<select name="method"><option value="library">Pick from library · ${sampleBook}</option>
+          <option value="new">Add a book</option></select></label>
+          <label class="form-field" id="new-title" hidden>Title<input name="title" maxlength="100" disabled></label>
+          <label class="form-field">Total pages<input name="total" type="number" min="1" value="240" required></label>
+          <label class="form-field">Last page finished<input name="start" type="number" min="0" max="239" value="80" required></label>
+          <output class="callout" aria-live="polite">Resume at page 81. Earlier pages count toward book progress only.</output>
+          <button type="submit" class="primary-button">Send join request</button>
+        </form>`;
+      case 'Challenge':
+        return `${intro(safe(challengeName), activity+' · '+(penalty ? penalty+' ETB per missed day' : 'No penalty'))}
+          <div class="section"><p class="detail-state">${enrollmentOpen ? 'Accepting applications' : 'Applications closed'} · 20 pages a day</p>
+          <div class="actions">${button('Manage', 'Manage', 'primary-button')}${button('Members', 'Members')}</div></div>`;
+      case 'Members':
+        return `${intro('Members', safe(challengeName))}<div class="section"><article class="tile">
+          <div class="stats"><h3>Mina</h3><span>${logs.get(0)?.pages ?? 0} / 20 today</span></div></article>
+          <article class="tile"><div class="stats"><h3>Samri</h3><span>20 / 20 today</span></div></article></div>`;
+      case 'Manage': return manage();
+      case 'Log': return editor();
+      case 'Create':
+        return `${intro('Create a challenge')}<form class="challenge-form" data-form="create">
+          <label class="form-field">Challenge name<input name="title" required maxlength="100"></label>
+          <label class="form-field">Penalty<select name="penalty"><option>No penalty</option><option value="etb">Set a penalty (ETB)</option></select></label>
+          <label class="form-field" hidden>Amount (ETB)<input name="amount" type="number" min="1" disabled required></label>
+          <button type="submit" class="primary-button">Create challenge</button>
+        </form>`;
+    }
+  }
+
+  function show(next) {
+    const main = layout.value === 'Today' ? ['Today', 'Challenges', 'Library'] :
+      layout.value === 'Challenges' ? ['Challenges', 'Library', 'Profile'] : ['Library', 'Challenges', 'Profile'];
+    if (main.includes(next)) back = next;
+    view = next;
+    tabs.innerHTML = main.map(name => `<button type="button" data-view="${name}" ${view === name ? 'aria-current="page"' : ''}>${name}</button>`).join('');
+    const parent = { Manage: 'Challenge', Join: 'Invite' }[view] ?? back;
+    const nested = main.includes(view) ? '' : button('← Back', parent, 'back-button');
+    panel.innerHTML = nested + display() + (notice ? `<p class="callout notice" role="status">${notice}</p>` : '');
+    notice = '';
+  }
+
+  document.addEventListener('click', event => {
+    const control = event.target.closest('button');
+    if (!control) return;
+    if (control.dataset.goal !== undefined) {
+      selectedGoal = Number(control.dataset.goal);
+      show('Log');
+    } else if (control.dataset.view) {
+      show(control.dataset.view);
+    } else if (control.dataset.filter) {
+      libraryTab = control.dataset.filter;
+      show('Library');
+    } else if (control.dataset.action) {
+      if (control.dataset.action === 'enrollment') enrollmentOpen = !enrollmentOpen;
+      else activity = control.dataset.action;
+      show('Manage');
+    }
+  });
+
+  panel.addEventListener('input', event => {
+    const create = event.target.closest('[data-form="create"]');
+    if (create && event.target === create.elements.penalty) {
+      const { amount } = create.elements;
+      amount.disabled = event.target.value !== 'etb';
+      amount.parentElement.hidden = amount.disabled;
+    }
+    const form = event.target.closest('[data-form="join"]');
+    if (!form) return;
+    const { method, total, start, title } = form.elements;
+    if (event.target === method) {
+      title.disabled = method.value !== 'new';
+      title.required = !title.disabled;
+      title.parentElement.hidden = title.disabled;
+      start.value = method.value === 'new' ? '0' : '80';
+    }
+    start.max = Math.max(0, total.valueAsNumber - 1);
+    const next = start.valueAsNumber + 1;
+    form.querySelector('output').textContent = start.validity.valid && next > 0
+      ? `Resume at page ${next}. Earlier pages count toward book progress only.`
+      : 'Enter a last page below the total page count.';
+  });
+
+  panel.addEventListener('submit', event => {
+    const form = event.target;
+    event.preventDefault();
+    const data = new FormData(form);
+    if (form.dataset.form === 'log') {
+      const pages = Number(data.get('pages'));
+      const remaining = Math.max(0, goals[selectedGoal].target - pages);
+      logs.set(selectedGoal, { pages, note: data.get('note') });
+      notice = remaining ? `Saved · ${remaining} pages remaining today` : 'Saved · Daily goal met';
+      show(back);
+    } else if (form.dataset.form === 'join') {
+      application = { title: data.get('method') === 'library' ? sampleBook : data.get('title'), start: Number(data.get('start')) };
+      notice = 'Join request sent';
+      show('Challenges');
+    } else {
+      challengeName = data.get('title');
+      if (form.dataset.form === 'create') {
+        penalty = Number(data.get('amount')) || 0;
+        if (!goals.length) goals = [{ challenge: challengeName, book: sampleBook, start: 80, total: 240, target: 20 }];
+      }
+      show(form.dataset.form === 'create' ? 'Challenge' : 'Manage');
+    }
+  });
+
+  layout.addEventListener('change', reset);
+  scenario.addEventListener('change', reset);
+  reset();
+</script>
+</body>
+</html>

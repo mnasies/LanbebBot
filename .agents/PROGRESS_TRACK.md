@@ -180,6 +180,16 @@
 - [x] Apply the visual refresh to the existing Mini App screens. Verified 320px and 390px Chromium layouts, theme switching, and the existing flows with isolated data. The staging bot serves the rebuilt CSS and client. Physical Telegram review is pending.
 
 
+
+## Basic Mini App features — Phase 0
+
+- [x] Build a clickable sample for Today-first, Challenges-first, and Library-first navigation.
+- [x] Verify first visit, invite, single and multiple challenges, pending approval, and goal met in phone-width Chromium.
+- [x] Verify quick logging and editing, private sample notes, continuing at page 81, Library history, and the sample owner controls.
+- [ ] Review the prototype on a phone. Approve navigation, library scope, deletion eligibility, and note visibility before Phase 1.
+
+Use the [prototype](../dev/mini-app/basic-features.html) with sample data. The feature branch starts from the migration UI revisions. The prototype has no database or Telegram integration.
+
 ---
 
 ## Decisions / Notes Log
