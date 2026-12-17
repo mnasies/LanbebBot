@@ -213,7 +213,19 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Keep date changes locked after group activity. Gate pause, resume and early end on ETB challenges until balances can account for those changes. Keep prior amounts and history accessible after archiving.
 - [x] Verify the SQLite and focused local D1 suites, concurrent requests and log writes, and the mobile-width Chromium owner workflow.
 - [x] Apply the migration and verify the running Mini App on the isolated staging Worker.
-- [ ] Review challenge management on a phone before proceeding to Phase 3.
+- [x] User approved proceeding to Phase 3.
+
+
+## Basic Mini App features — Phase 3
+
+- [x] Give legacy commitments separate library identities and preserve their prior logs.
+- [x] Add private Library books and dated logs, and continue a library book when joining or setting up a challenge.
+- [x] Share the book position across personal and challenge entries. Credit one selected challenge per challenge entry and keep personal notes private.
+- [x] Cap final-day targets and schedule book switches from the next EAT day for penalty-free challenges. Keep prior commitments and logs.
+- [x] Preserve existing ETB target and credit rules until balance handling can support completion and book changes.
+- [x] Verify the SQLite and local D1 regressions, migration rehearsal, and the phone-width Chromium workflow.
+- [x] Apply the library migration and verify the running test bot build.
+- [ ] Review Library and book continuation on a phone before proceeding to Phase 4.
 
 ---
 
