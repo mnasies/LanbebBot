@@ -225,7 +225,16 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Preserve existing ETB target and credit rules until balance handling can support completion and book changes.
 - [x] Verify the SQLite and local D1 regressions, migration rehearsal, and the phone-width Chromium workflow.
 - [x] Apply the library migration and verify the running test bot build.
-- [ ] Review Library and book continuation on a phone before proceeding to Phase 4.
+- [x] The user approved continuing through the remaining feature phases.
+- [ ] Review Library and book continuation on a phone before merging.
+
+## Basic Mini App features — Phase 4
+
+- [x] Add Reading, Completed, and History views with book, challenge, and date filters.
+- [x] Include archived reading records, grouped challenge member progress, and declined application status.
+- [x] Check history privacy, pagination, archive and restore, and existing challenge progress on SQLite and local D1.
+- [x] Check the phone layout in Chromium, then verify the Phase 4 assets, session protection and webhook on the test Worker.
+- [ ] Review the full invite and reading workflow on a physical Telegram client before merging.
 
 ---
 
