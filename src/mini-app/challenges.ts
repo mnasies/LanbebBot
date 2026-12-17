@@ -1,13 +1,14 @@
 import type {
   ChallengeRole, MiniAppChallengeDetails, MiniAppChallengeList, MiniAppChallengeSummary,
   MiniAppError, MiniAppJoinRequest, MiniAppPublicPage,
-  MiniAppLogEntry, MiniAppReadingChallenges, MiniAppReadingOptions, MiniAppSavedLog,
+  MiniAppLogEntry, MiniAppReadingChallenges, MiniAppReadingOptions, MiniAppSavedLog, MiniAppToday,
   MiniAppMemberDetails, MiniAppMemberProgress,
   MiniAppBalances, MiniAppChallengeBalance,
 } from './contracts';
 import { booksForm, challengeForm } from './challenge-forms.js';
 import { button, element } from './dom.js';
 import { readingForm } from './logging.js';
+import { todayContent } from './today.js';
 import { memberDetails, memberList } from './member-progress.js';
 import { balanceSummary, challengeBalance } from './balances.js';
 
@@ -76,9 +77,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
   const area = document.querySelector<HTMLElement>('#challenges')!;
   const panel = document.querySelector<HTMLElement>('#challenge-panel')!;
   const mineTab = document.querySelector<HTMLButtonElement>('#my-challenges')!;
-  const browseTab = document.querySelector<HTMLButtonElement>('#browse-challenges')!;
-  const logTab = document.querySelector<HTMLButtonElement>('#log-reading')!;
-  const balancesTab = document.querySelector<HTMLButtonElement>('#my-balances')!;
+  const todayTab = document.querySelector<HTMLButtonElement>('#today-tab')!;
   let currentRequest = 0;
   area.hidden = false;
 
@@ -99,11 +98,9 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     });
   }
 
-  function select(tab?: 'mine' | 'browse' | 'log' | 'balances') {
+  function select(tab?: 'mine' | 'today') {
     mineTab.setAttribute('aria-pressed', String(tab === 'mine'));
-    browseTab.setAttribute('aria-pressed', String(tab === 'browse'));
-    logTab.setAttribute('aria-pressed', String(tab === 'log'));
-    balancesTab.setAttribute('aria-pressed', String(tab === 'balances'));
+    todayTab.setAttribute('aria-pressed', String(tab === 'today'));
   }
 
   function page(title: string, back?: () => void) {
@@ -170,11 +167,11 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     panel.append(form);
   }
 
-  function showCreate() {
+  function showCreate(back: () => void = showMine) {
     const { form, values } = challengeForm();
-    showForm('Create Challenge', showMine, form, 'Create challenge',
+    showForm('Create Challenge', back, form, 'Create challenge',
       () => post<{ challengeId: number }>('/api/challenges', values()),
-      ({ challengeId }) => openChallenge(challengeId, showMine, 'Challenge created.'),
+      ({ challengeId }) => openChallenge(challengeId, back, 'Challenge created.'),
       () => showMine('The save couldn’t be confirmed. Check your challenges before trying again.'));
   }
 
@@ -309,14 +306,33 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     }, back);
   }
 
+  function showToday() {
+    select('today');
+    void show('Today', () => request<MiniAppToday>('/api/me/today'), (view) => {
+      panel.append(todayContent(view, {
+        open: (item) => openChallenge(item.id, showToday),
+        log: (item, bookId) => showReading(item, showToday, bookId),
+        history: showLogSelection,
+        browse: () => showBrowse(0, showToday),
+        create: () => showCreate(showToday),
+      }));
+    });
+  }
+
   function showMine(notice?: string) {
     select('mine');
     void show('My Challenges', () => request<MiniAppChallengeList>('/api/me/challenges'), ({ challenges }) => {
       if (notice) panel.append(element('p', 'notice', notice));
-      panel.append(button('Create Challenge', showCreate, 'primary-button'));
+      const controls = element('div', 'form-actions');
+      controls.append(
+        button('Create Challenge', () => showCreate(), 'primary-button'),
+        button('Browse challenges', () => showBrowse(0), 'secondary-button'),
+        button('My Balances', showBalances, 'secondary-button'),
+        button('Log reading', () => showLogSelection(showMine), 'secondary-button'),
+      );
+      panel.append(controls);
       if (!challenges.length) {
         panel.append(element('p', 'notice', 'You haven’t joined any challenges yet.'));
-        panel.append(button('Browse challenges', () => showBrowse(0), 'primary-button'));
         return;
       }
       const cards = element('div', 'challenge-list');
@@ -325,32 +341,31 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     });
   }
 
-  function showBrowse(page: number) {
-    select('browse');
+  function showBrowse(page: number, backToList: () => void = showMine) {
+    select(backToList === showToday ? 'today' : 'mine');
     void show('Browse Challenges', () => request<MiniAppPublicPage>(`/api/challenges?page=${page}`), (result) => {
       if (!result.challenges.length) {
         panel.append(element('p', 'notice', 'There are no public challenges open right now.'));
         return;
       }
       const cards = element('div', 'challenge-list');
-      const back = () => showBrowse(result.page);
+      const back = () => showBrowse(result.page, backToList);
       for (const item of result.challenges) cards.append(summaryCard(item, () => openChallenge(item.id, back)));
       panel.append(cards);
       if (result.totalPages > 1) {
         const pagination = element('nav', 'pagination');
         pagination.setAttribute('aria-label', 'Challenge pages');
-        const previous = button('Previous', () => showBrowse(result.page - 1));
-        const next = button('Next', () => showBrowse(result.page + 1));
+        const previous = button('Previous', () => showBrowse(result.page - 1, backToList));
+        const next = button('Next', () => showBrowse(result.page + 1, backToList));
         previous.disabled = result.page === 0;
         next.disabled = result.page + 1 === result.totalPages;
         pagination.append(previous, element('span', undefined, `Page ${result.page + 1} of ${result.totalPages}`), next);
         panel.append(pagination);
       }
-    });
+    }, backToList);
   }
 
-  function showLogSelection() {
-    select('log');
+  function showLogSelection(back: () => void = showToday) {
     void show('Log Reading', () => request<MiniAppReadingChallenges>('/api/me/loggable-challenges'), ({ challenges }) => {
       if (!challenges.length) {
         panel.append(element('p', 'notice', 'Join or create an active challenge to log reading.'));
@@ -358,10 +373,10 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       }
       const list = element('div', 'challenge-list');
       for (const item of challenges) {
-        list.append(button(item.name, () => showReading(item, showLogSelection), 'challenge-card'));
+        list.append(button(item.name, () => showReading(item, () => showLogSelection(back)), 'challenge-card'));
       }
       panel.append(list);
-    });
+    }, back);
   }
 
   function showMembers(id: number, name: string, back: () => void) {
@@ -377,10 +392,10 @@ export function showChallenges(token: string, closeApp?: () => void): void {
   }
 
   function showBalances() {
-    select('balances');
+    select('mine');
     void show('My Balances', () => request<MiniAppBalances>('/api/me/balances'), (view) => {
       panel.append(balanceSummary(view, (id) => showChallengeBalance(id, showBalances)));
-    });
+    }, showMine);
   }
 
   function showChallengeBalance(id: number, back: () => void) {
@@ -390,11 +405,11 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     }, back);
   }
 
-  function showReading(item: { id: number; name: string }, back: () => void) {
+  function showReading(item: { id: number; name: string }, back: () => void, bookId?: number, logDate?: string) {
     const root = `/api/challenges/${item.id}`;
     void show('Log reading', () => request<MiniAppReadingOptions>(`${root}/my-commitments`), (options) => {
       const viewId = currentRequest;
-      panel.append(element('p', 'detail-state', options.name));
+      panel.append(element('p', 'detail-state', `Counts toward ${options.name}`));
       if (options.firstDate > options.lastDate) {
         panel.append(element('p', 'notice', `Reading starts on ${options.firstDate} (EAT).`));
         return;
@@ -412,30 +427,30 @@ export function showChallenges(token: string, closeApp?: () => void): void {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry),
         }),
         errorText: (error) => requestMessages(error).join(' '),
-        saved: (result) => {
+        saved: (result, savedBook) => {
           if (viewId !== currentRequest) return;
           page(result.wasUpdate ? 'Log updated' : 'Log saved', back);
           panel.append(
             element('p', 'notice', `${result.entry.pagesRead} pages recorded for ${result.date} (EAT).`),
             element('p', 'notice', `${result.targetMet ? 'Daily target met.' : 'Daily progress.'} ${result.totalPagesOnDate}/${result.dailyTarget} pages.`),
           );
-          if (result.entry.note) panel.append(element('p', 'notice', result.entry.note));
-          panel.append(button('Log again', () => showReading(item, back), 'primary-button'));
+          const remaining = Math.max(0, result.dailyTarget - result.totalPagesOnDate);
+          if (remaining > 0) panel.append(element('p', 'detail-state', `${remaining} pages remaining for this date.`));
+          panel.append(button(back === showToday ? 'Back to Today' : 'Done', back, 'primary-button'));
+          panel.append(button('Edit log', () => showReading(item, back, savedBook, result.date), 'secondary-button'));
         },
-      }));
+      }, bookId, logDate));
     }, back);
   }
 
   mineTab.addEventListener('click', () => showMine());
-  browseTab.addEventListener('click', () => showBrowse(0));
-  logTab.addEventListener('click', showLogSelection);
-  balancesTab.addEventListener('click', showBalances);
+  todayTab.addEventListener('click', showToday);
   const invite = new URLSearchParams(window.location.hash.slice(1).replace('?', '&')).get('invite');
   function showInvite(token: string) {
     select();
     void show('Challenge invitation', () => post<MiniAppChallengeDetails>('/api/invites/preview', { token }),
-      (item, heading) => detail(item, heading, () => showInvite(token), token), showMine);
+      (item, heading) => detail(item, heading, () => showInvite(token), token), showToday);
   }
   if (invite !== null) showInvite(invite);
-  else showMine();
+  else showToday();
 }

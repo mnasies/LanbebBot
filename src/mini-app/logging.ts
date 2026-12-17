@@ -1,11 +1,11 @@
-import type { MiniAppLogEntry, MiniAppReadingOptions, MiniAppSavedLog } from './contracts';
+import type { MiniAppLogEntry, MiniAppLogWrite, MiniAppReadingOptions, MiniAppSavedLog } from './contracts';
 import { button, element } from './dom.js';
 
 interface LogFormActions {
   load(book: number, date: string): Promise<{ entry: MiniAppLogEntry | null }>;
-  save(book: number, date: string, entry: MiniAppLogEntry): Promise<MiniAppSavedLog>;
+  save(book: number, date: string, entry: MiniAppLogWrite): Promise<MiniAppSavedLog>;
   errorText(error: unknown): string;
-  saved(result: MiniAppSavedLog): void;
+  saved(result: MiniAppSavedLog, bookId: number): void;
 }
 
 function field<T extends HTMLElement>(name: string, control: T): HTMLLabelElement {
@@ -14,8 +14,10 @@ function field<T extends HTMLElement>(name: string, control: T): HTMLLabelElemen
   return label;
 }
 
-export function readingForm(options: MiniAppReadingOptions, actions: LogFormActions): HTMLFormElement {
-  const form = element('form', 'challenge-form');
+export function readingForm(
+  options: MiniAppReadingOptions, actions: LogFormActions, initialBook?: number, initialDate?: string,
+): HTMLFormElement {
+  const form = element('form', 'challenge-form quick-log');
   const selection = element('fieldset');
   const book = element('select');
   for (const item of options.books) {
@@ -23,13 +25,14 @@ export function readingForm(options: MiniAppReadingOptions, actions: LogFormActi
     option.value = String(item.id);
     book.append(option);
   }
+  if (options.books.some((item) => item.id === initialBook)) book.value = String(initialBook);
+
   const date = element('input');
   date.type = 'date';
   date.required = true;
   date.min = options.firstDate;
   date.max = options.lastDate;
-  date.value = options.lastDate;
-
+  date.value = initialDate && initialDate >= date.min && initialDate <= date.max ? initialDate : options.lastDate;
   const shortcuts = element('div', 'form-actions');
   for (const [index, value] of options.dates.entries()) {
     const choice = button(['Today', 'Yesterday', '2 days ago'][index]!, () => {
@@ -39,33 +42,52 @@ export function readingForm(options: MiniAppReadingOptions, actions: LogFormActi
     choice.disabled = value < date.min || value > date.max;
     shortcuts.append(choice);
   }
-  selection.append(element('legend', undefined, 'Book and reading date'), field('Book', book), field('Date (EAT)', date), shortcuts);
+  const dates = element('details', 'log-date');
+  const dateSummary = element('summary', undefined, `${date.value} (EAT)`);
+  dates.append(dateSummary, field('Reading date (EAT)', date), shortcuts);
+  selection.append(
+    element('legend', 'sr-only', 'Book and reading date'),
+    options.books.length > 1 ? field('Book', book) : element('p', 'reading-book', options.books[0]?.title),
+    dates,
+  );
 
   const editor = element('fieldset');
   const pages = element('input');
   pages.type = 'number';
+  pages.inputMode = 'numeric';
   pages.required = true;
   pages.min = '0';
   pages.max = '50000';
   const note = element('textarea');
   note.maxLength = 300;
-  note.rows = 3;
-  const reviewButton = element('button', 'primary-button', 'Review log');
-  reviewButton.type = 'submit';
-  editor.append(element('legend', undefined, 'Reading log'), field('Pages read', pages), field('Note (optional)', note), reviewButton);
+  note.rows = 2;
+  const submit = element('button', 'primary-button', 'Save log');
+  submit.type = 'submit';
+  editor.append(
+    element('legend', 'sr-only', 'Reading log'),
+    field('Pages read', pages), field('Note (optional)', note),
+    element('p', 'detail-state', 'Approved challenge members can see this note.'),
+    submit,
+  );
 
   const status = element('p', 'notice');
   status.setAttribute('role', 'status');
-  const confirmation = element('section', 'log-confirmation');
-  confirmation.hidden = true;
-  form.append(selection, status, editor, confirmation);
+  const retry = button('Retry loading log', () => void load(), 'secondary-button');
+  retry.hidden = true;
+  form.append(selection, status, retry, editor);
 
   let requestId = 0;
+  let savedEntry: MiniAppLogEntry | null = null;
+  let saving = false;
+  const savedMessage = () => savedEntry ? `Saved for this date · ${savedEntry.pagesRead} pages.` : 'No saved entry for this date.';
+
   async function load() {
     const id = ++requestId;
     editor.disabled = true;
+    retry.hidden = true;
     pages.value = '';
     note.value = '';
+    dateSummary.textContent = date.value ? `${date.value} (EAT)` : 'Choose a date (EAT)';
     if (!date.value || !date.validity.valid) {
       status.textContent = 'Choose an available challenge date in EAT.';
       return;
@@ -74,49 +96,50 @@ export function readingForm(options: MiniAppReadingOptions, actions: LogFormActi
     try {
       const { entry } = await actions.load(Number(book.value), date.value);
       if (id !== requestId) return;
-      status.textContent = entry ? `Editing an existing log of ${entry.pagesRead} pages.` : '';
+      savedEntry = entry;
+      status.textContent = entry ? savedMessage() : '';
       pages.value = entry ? String(entry.pagesRead) : '';
       note.value = entry?.note ?? '';
       editor.disabled = false;
     } catch (error) {
-      if (id === requestId) status.textContent = actions.errorText(error);
+      if (id !== requestId) return;
+      status.textContent = actions.errorText(error);
+      retry.hidden = false;
     }
   }
+
   book.addEventListener('change', () => void load());
   date.addEventListener('change', () => void load());
+  date.addEventListener('invalid', () => { dates.open = true; });
 
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (editor.disabled || !form.checkValidity()) return;
-    const entry = { pagesRead: Number(pages.value), note: note.value.trim() || null };
-    const selectedDate = date.value;
+    if (saving || editor.disabled || !form.reportValidity()) return;
+    const entry: MiniAppLogWrite = { pagesRead: Number(pages.value) };
+    const editedNote = note.value.trim() || null;
+    if (editedNote !== (savedEntry?.note ?? null)) entry.note = editedNote;
     const bookId = Number(book.value);
-    selection.disabled = editor.disabled = editor.hidden = true;
-    confirmation.hidden = false;
-    const back = button('Back to edit', () => {
-      selection.disabled = editor.disabled = editor.hidden = false;
-      confirmation.hidden = true;
-    }, 'secondary-button');
-    const save = button('Save log', async () => {
-      save.disabled = back.disabled = true;
-      status.textContent = 'Saving log…';
+    const selectedDate = date.value;
+    saving = selection.disabled = editor.disabled = true;
+    submit.textContent = 'Saving…';
+    status.textContent = savedMessage();
+    try {
+      actions.saved(await actions.save(bookId, selectedDate, entry), bookId);
+    } catch (error) {
+      const message = actions.errorText(error);
+      status.textContent = `${message} Last confirmed. ${savedMessage()}`;
       try {
-        actions.saved(await actions.save(bookId, selectedDate, entry));
-      } catch (error) {
-        status.textContent = actions.errorText(error);
-      } finally {
-        save.disabled = back.disabled = false;
+        const { entry: current } = await actions.load(bookId, selectedDate);
+        if (entry.note === undefined) note.value = current?.note ?? '';
+        savedEntry = current;
+        status.textContent = `${message} ${savedMessage()} Review your entries before retrying.`;
+      } catch {
+        // Keep the draft and the last confirmed value visible while offline.
       }
-    }, 'primary-button');
-    confirmation.replaceChildren(
-      element('h3', undefined, 'Confirm log'),
-      element('p', undefined, `${book.selectedOptions[0]?.textContent} · ${selectedDate} (EAT)`),
-      element('p', undefined, `${entry.pagesRead} pages read`),
-    );
-    if (entry.note) confirmation.append(element('p', 'notice', entry.note));
-    const controls = element('div', 'form-actions');
-    controls.append(save, back);
-    confirmation.append(controls);
+    } finally {
+      submit.textContent = 'Save log';
+      saving = selection.disabled = editor.disabled = false;
+    }
   });
   void load();
   return form;

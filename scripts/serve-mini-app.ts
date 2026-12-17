@@ -21,6 +21,7 @@ const assets = new Map([
   ['/app/challenge-forms.js', { content: await readFile(new URL('challenge-forms.js', assetsDir)), type: 'text/javascript' }],
   ['/app/dom.js', { content: await readFile(new URL('dom.js', assetsDir)), type: 'text/javascript' }],
   ['/app/logging.js', { content: await readFile(new URL('logging.js', assetsDir)), type: 'text/javascript' }],
+  ['/app/today.js', { content: await readFile(new URL('today.js', assetsDir)), type: 'text/javascript' }],
   ['/app/member-progress.js', { content: await readFile(new URL('member-progress.js', assetsDir)), type: 'text/javascript' }],
   ['/app/balances.js', { content: await readFile(new URL('balances.js', assetsDir)), type: 'text/javascript' }],
   ['/app/styles.css', { content: await readFile(new URL('styles.css', assetsDir)), type: 'text/css' }],
