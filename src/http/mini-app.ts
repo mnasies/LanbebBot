@@ -60,7 +60,7 @@ async function readBody(request: Request, maxBytes: number): Promise<Record<stri
 
 function challengeAction(path: string, method: string): { action: Action; allow: string } | null {
   if (path === '/api/challenges' && method !== 'GET') return { action: { kind: 'create' }, allow: 'GET, POST' };
-  const [, challenge, operation, decision] = /^\/api\/challenges\/(\d+)\/(invites|commitments|join-requests)(?:\/(\d+)\/decision)?$/.exec(path) ?? [];
+  const [, challenge, operation, decision] = /^\/api\/challenges\/(\d+)\/(invites|commitments|join-requests|management)(?:\/(\d+)\/decision)?$/.exec(path) ?? [];
   const challengeId = Number(challenge);
   if (!Number.isSafeInteger(challengeId) || challengeId <= 0) return null;
   if (decision !== undefined) {
@@ -70,6 +70,9 @@ function challengeAction(path: string, method: string): { action: Action; allow:
   }
   if (operation === 'join-requests') {
     return { action: { kind: method === 'GET' ? 'queue' : 'join', challengeId }, allow: 'GET, POST' };
+  }
+  if (operation === 'management') {
+    return { action: { kind: method === 'PUT' ? 'edit' : 'activity', challengeId }, allow: 'PUT, POST' };
   }
   return { action: { kind: operation === 'invites' ? 'invite' : 'setup', challengeId }, allow: 'POST' };
 }
@@ -129,7 +132,7 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     }
 
     if (challengeWrite) {
-      const body = request.method === 'POST' ? await readBody(request, maxFormRequestBytes) : null;
+      const body = request.method === 'GET' ? null : await readBody(request, maxFormRequestBytes);
       const result = await runChallengeAction(challengeWrite.action, body, { ...options, actor: user });
       return json(result.data, result.status);
     }
@@ -158,6 +161,7 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
         case 'ok': return json(result.details);
         case 'expired': return json({ error: 'expired_invite' }, 410);
         case 'max_uses_reached': return json({ error: 'exhausted_invite' }, 410);
+        case 'closed': return json({ error: 'closed', reasons: ['This challenge has been archived.'] }, 409);
         default: return json({ error: 'invalid_invite' }, 404);
       }
     }

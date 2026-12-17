@@ -4,8 +4,9 @@ import type {
   MiniAppLogEntry, MiniAppReadingChallenges, MiniAppReadingOptions, MiniAppSavedLog, MiniAppToday,
   MiniAppMemberDetails, MiniAppMemberProgress,
   MiniAppBalances, MiniAppChallengeBalance,
+  MiniAppChallengeAction,
 } from './contracts';
-import { booksForm, challengeForm } from './challenge-forms.js';
+import { booksForm, challengeDetailsForm, challengeForm } from './challenge-forms.js';
 import { button, element } from './dom.js';
 import { readingForm } from './logging.js';
 import { todayContent } from './today.js';
@@ -20,6 +21,23 @@ const roles: Record<ChallengeRole, string> = {
 };
 
 const statuses = { active: 'Active', paused: 'Paused', ended: 'Ended' };
+const activityLabels: Record<MiniAppChallengeAction, [string, string]> = {
+  pause: ['Pause challenge', 'Pause reading expectations starting today in EAT.'],
+  resume: ['Resume challenge', 'Resume reading expectations starting today in EAT.'],
+  end: ['End challenge', 'End participation today in EAT and keep the challenge history.'],
+  archive: ['Archive challenge', 'Move this challenge to Archived and keep its history.'],
+  restore: ['Restore challenge', 'Return this challenge to the challenge list in its prior state.'],
+  close_enrollment: ['Close enrollment', 'Stop new applications. Existing members can keep reading and pending requests can still be reviewed.'],
+  open_enrollment: ['Open enrollment', 'Allow new applications again. Existing valid invitations can be used.'],
+};
+
+function statusLabel(item: MiniAppChallengeSummary) {
+  return item.archivedOn ? 'Archived' : statuses[item.status];
+}
+
+function penaltyLabel(amount: number) {
+  return amount === 0 ? 'No penalty' : `${amount} ETB per missed day`;
+}
 
 function visibility(item: MiniAppChallengeSummary): string {
   return item.visibility === 'public' ? 'Public' : 'Private';
@@ -28,9 +46,9 @@ function visibility(item: MiniAppChallengeSummary): string {
 function summaryCard(item: MiniAppChallengeSummary, open: () => void): HTMLButtonElement {
   const card = button('', open, 'challenge-card');
   const title = element('span', 'challenge-name', item.name);
-  const meta = element('span', 'challenge-meta', `${visibility(item)} · ${item.penaltyBirr} ETB per missed day`);
+  const meta = element('span', 'challenge-meta', `${visibility(item)} · ${penaltyLabel(item.penaltyBirr)}`);
   card.append(title, meta, element(
-    'span', 'status-pill', item.role === 'visitor' || item.status !== 'active' ? statuses[item.status] : roles[item.role]
+    'span', 'status-pill', item.role === 'visitor' || item.status !== 'active' || item.archivedOn ? statusLabel(item) : roles[item.role]
   ));
   return card;
 }
@@ -211,12 +229,13 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     return area;
   }
 
-  function showQueue(id: number, back: () => void, notice?: string) {
+  function showQueue(id: number, back: () => void, reviewing: boolean, notice?: string) {
     const path = `/api/challenges/${id}/join-requests`;
     void show('Pending requests', () => request<{ requests: MiniAppJoinRequest[] }>(path), ({ requests }) => {
       const viewId = currentRequest;
       if (notice) panel.append(element('p', 'notice', notice));
       if (!requests.length) panel.append(element('p', 'notice', 'There are no pending join requests.'));
+      if (!reviewing && requests.length) panel.append(element('p', 'notice', 'Requests can be reviewed while the challenge is active.'));
       for (const item of requests) {
         const card = element('section', 'request-card');
         card.append(element('h3', undefined, item.name + (item.username ? ` (@${item.username})` : '')));
@@ -230,16 +249,60 @@ export function showChallenges(token: string, closeApp?: () => void): void {
           approve.disabled = reject.disabled = true;
           try {
             await post(`${path}/${item.id}/decision`, { decision });
-            if (currentRequest === viewId) showQueue(id, back, decision === 'approved' ? 'Request approved.' : 'Request rejected.');
+            if (currentRequest === viewId) showQueue(id, back, reviewing, decision === 'approved' ? 'Request approved.' : 'Request rejected.');
           } catch (error) {
-            if (currentRequest === viewId) showQueue(id, back, requestMessages(error).join(' '));
+            if (currentRequest === viewId) showQueue(id, back, reviewing, requestMessages(error).join(' '));
           }
         }
         const approve = button('Approve', () => void decide('approved'), 'primary-button');
         const reject = button('Reject', () => void decide('rejected'), 'secondary-button');
         controls.append(approve, reject);
-        card.append(books, controls);
+        card.append(books);
+        if (reviewing) card.append(controls);
         panel.append(card);
+      }
+    }, back);
+  }
+
+  function showManage(id: number, back: () => void, notice?: string) {
+    const detailsPath = `/api/challenges/${id}`;
+    const path = detailsPath + '/management';
+    const refresh = (message?: string) => showManage(id, back, message);
+    void show('Manage challenge', () => request<MiniAppChallengeDetails>(detailsPath), (item) => {
+      const settings = item.management;
+      if (!settings) return;
+      panel.append(
+        element('p', 'detail-state', `${item.name} · ${statusLabel(item)}`),
+        element('p', 'detail-state', item.acceptingApplications ? 'Accepting applications' : 'Applications closed'),
+      );
+      if (notice) panel.append(element('p', 'notice', notice));
+      if (!item.archivedOn) {
+        panel.append(button('Edit details', () => {
+          const { form, values } = challengeDetailsForm(item);
+          showForm('Edit challenge details', refresh, form, 'Save details',
+            () => request(path, {
+              method: 'PUT', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ...values(), version: settings.version }),
+            }),
+            () => refresh('Details saved.'),
+            () => refresh('The save couldn’t be confirmed. Check the current details.'));
+        }, 'primary-button'));
+      }
+      const controls = element('div', 'form-actions');
+      for (const action of settings.actions) {
+        const [label, description] = activityLabels[action];
+        controls.append(button(label, () => {
+          const form = element('form', 'challenge-form');
+          form.append(element('p', 'notice', item.name), element('p', 'detail-state', description));
+          showForm(label, refresh, form, 'Confirm',
+            () => post(path, { action, version: settings.version }),
+            () => refresh('Challenge updated.'),
+            () => refresh('The update couldn’t be confirmed. Check the current challenge status.'));
+        }, 'secondary-button'));
+      }
+      panel.append(controls);
+      if (item.penaltyBirr > 0 && item.status === 'active' && !item.archivedOn) {
+        panel.append(element('p', 'detail-state', 'Pause and end controls are available for penalty-free challenges.'));
       }
     }, back);
   }
@@ -247,15 +310,17 @@ export function showChallenges(token: string, closeApp?: () => void): void {
   function detail(item: MiniAppChallengeDetails, title: HTMLElement, reload: () => void, invite?: string) {
     title.textContent = item.name;
     panel.append(element('p', 'detail-state', [
-      visibility(item), statuses[item.status], roles[item.role],
+      visibility(item), statusLabel(item), roles[item.role],
     ].filter(Boolean).join(' · ')));
     if (item.description) panel.append(element('p', 'description', item.description));
 
     const facts = element('dl', 'challenge-facts');
     for (const [label, value] of [
       ['Owner', item.ownerName ?? 'Unknown'],
-      ['Penalty', `${item.penaltyBirr} ETB per missed day`],
+      ['Penalty', penaltyLabel(item.penaltyBirr)],
       ['Start date', `${item.startDate} (EAT)`],
+      ['End date', item.endDate ? `${item.endDate} (EAT)` : 'Open-ended'],
+      ['Enrollment', item.acceptingApplications ? 'Open' : 'Closed'],
       ['Grace period', `${item.gracePeriodDays} ${item.gracePeriodDays === 1 ? 'day' : 'days'}`],
       ['Members', String(item.memberCount)],
     ]) {
@@ -275,7 +340,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     if (item.role === 'pending') {
       panel.append(element('p', 'notice', 'Your join request is waiting for the owner’s approval.'));
     }
-    if (item.needsInitialBooks || (item.role === 'visitor' && item.status === 'active')) {
+    if ((item.needsInitialBooks && item.reviewingApplications) || (item.role === 'visitor' && item.acceptingApplications)) {
       const joining = item.role === 'visitor';
       panel.append(button(joining ? 'Request to join' : 'Set up your books',
         () => showBooks(item, reload, () => openChallenge(
@@ -283,7 +348,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
         ), invite),
         'primary-button'));
     }
-    if ((item.role === 'owner' || item.role === 'member') && item.status === 'active' && !item.needsInitialBooks) {
+    if ((item.role === 'owner' || item.role === 'member') && item.reviewingApplications && !item.needsInitialBooks) {
       panel.append(button('Log reading', () => showReading(item, reload), 'primary-button'));
     }
     if (item.role === 'owner' || item.role === 'member') {
@@ -291,9 +356,10 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       panel.append(button('Challenge balances', () => showChallengeBalance(item.id, reload), 'secondary-button'));
     }
     if (item.role === 'owner') {
-      panel.append(inviteAction(item.id));
+      panel.append(button('Manage challenge', () => showManage(item.id, reload), 'secondary-button'));
+      if (item.acceptingApplications) panel.append(inviteAction(item.id));
       panel.append(button(
-        `Pending requests (${item.pendingCount})`, () => showQueue(item.id, reload), 'secondary-button',
+        `Pending requests (${item.pendingCount})`, () => showQueue(item.id, reload, item.reviewingApplications), 'secondary-button',
       ));
     }
     if (closeApp) panel.append(button('Return to Telegram', closeApp, 'back-button'));
@@ -336,8 +402,12 @@ export function showChallenges(token: string, closeApp?: () => void): void {
         return;
       }
       const cards = element('div', 'challenge-list');
-      for (const item of challenges) cards.append(summaryCard(item, () => openChallenge(item.id, showMine)));
+      const archived = element('div', 'challenge-list');
+      for (const item of challenges) {
+        (item.archivedOn ? archived : cards).append(summaryCard(item, () => openChallenge(item.id, showMine)));
+      }
       panel.append(cards);
+      if (archived.childElementCount) panel.append(element('h3', undefined, 'Archived'), archived);
     });
   }
 

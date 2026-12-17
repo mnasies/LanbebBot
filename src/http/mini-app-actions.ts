@@ -7,12 +7,14 @@ import { listByMembership, type CommitmentInput } from '../core/models/commitmen
 import { listByChallenge } from '../core/models/membership';
 import { findById as findUserById } from '../core/models/user';
 import { createChallenge, createInviteLink, minimumRules } from '../core/services/challenge';
+import { canEnroll, changeChallengeActivity, ChallengeManagementError, updateChallengeDetails, type ChallengeAction } from '../core/services/challenge-management';
 import { JoinReviewError, reviewJoinRequest, submitJoinRequest } from '../core/services/commitment';
 import { setInitialCommitmentsForApprovedMember } from '../core/services/reading-log';
 import type { User } from '../core/types';
 
 export type Action =
   | { kind: 'create' }
+  | { kind: 'edit' | 'activity'; challengeId: number }
   | { kind: 'invite' | 'join' | 'queue' | 'setup'; challengeId: number }
   | { kind: 'decision'; challengeId: number; membershipId: number };
 
@@ -29,6 +31,18 @@ function failure(error: string, status: number, reasons?: string[]) {
 
 function validInteger(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+
+function managementFailure(error: unknown) {
+  if (!(error instanceof ChallengeManagementError)) throw error;
+  const status = error.code === 'not_found' ? 404 : error.code === 'invalid_field' ? 400 : 409;
+  return failure(error.code, status, status === 404 ? undefined : [error.message]);
+}
+
+const activities = new Set<unknown>(['pause', 'resume', 'end', 'archive', 'restore', 'close_enrollment', 'open_enrollment']);
+
+function cleanDescription(value: string | null | undefined) {
+  return value ? sanitizeText(value) || null : null;
 }
 
 function readBooks(value: unknown): CommitmentInput[] | null {
@@ -51,21 +65,46 @@ function readBooks(value: unknown): CommitmentInput[] | null {
 }
 
 async function create(db: DbClient, actor: User, body: Record<string, unknown> | null) {
-  const { name, penaltyBirr, startDate, gracePeriodDays, visibility, minBooks, minPages } = body ?? {};
+  const { name, description, penaltyBirr, startDate, endDate, gracePeriodDays, visibility, minBooks, minPages } = body ?? {};
   const cleanName = typeof name === 'string' ? sanitizeText(name) : '';
   if (
-    cleanName.length < 2 || cleanName.length > 100 || !validInteger(penaltyBirr, 1, 1_000_000)
+    cleanName.length < 2 || cleanName.length > 100 || !validInteger(penaltyBirr, 0, 1_000_000)
     || typeof startDate !== 'string' || !isValidDateString(startDate) || !validInteger(gracePeriodDays, 0, 365)
+    || (endDate != null && (typeof endDate !== 'string' || !isValidDateString(endDate) || endDate < startDate))
+    || (description != null && (typeof description !== 'string' || description.length > 500))
     || (visibility !== 'private' && visibility !== 'public')
     || (minBooks !== undefined && !validInteger(minBooks, 1, 50))
     || (minPages !== undefined && !validInteger(minPages, 1, 10_000))
   ) {
-    return failure('invalid_field', 400, ['Check the name, penalty, EAT start date, grace period and rule values.']);
+    return failure('invalid_field', 400, ['Check the challenge details. An end date must be on or after the start date.']);
   }
   const challenge = await createChallenge(db, {
-    ownerId: actor.id, name: cleanName, penaltyBirr, startDate, gracePeriodDays, visibility,
+    ownerId: actor.id, name: cleanName, description: cleanDescription(description),
+    penaltyBirr, startDate, endDate, gracePeriodDays, visibility,
   }, minimumRules(minBooks, minPages));
   return { status: 201, data: { challengeId: challenge.id } };
+}
+
+async function manage(db: DbClient, actor: User, challengeId: number, kind: 'edit' | 'activity', body: Record<string, unknown> | null) {
+  const { version, name, description, endDate, action } = body ?? {};
+  if (!validInteger(version, 0, Number.MAX_SAFE_INTEGER)) return failure('invalid_field', 400);
+  try {
+    if (kind === 'activity') {
+      if (!activities.has(action)) return failure('invalid_field', 400);
+      await changeChallengeActivity(db, challengeId, actor.id, version, action as ChallengeAction);
+    } else {
+      const cleanName = typeof name === 'string' ? sanitizeText(name) : '';
+      if (cleanName.length < 2 || cleanName.length > 100
+        || (description != null && (typeof description !== 'string' || description.length > 500))
+        || (endDate != null && typeof endDate !== 'string')) return failure('invalid_field', 400);
+      await updateChallengeDetails(db, {
+        challengeId, userId: actor.id, version, name: cleanName, description: cleanDescription(description), endDate,
+      });
+    }
+    return { status: 200, data: { status: 'saved' } };
+  } catch (error) {
+    return managementFailure(error);
+  }
 }
 
 export async function runChallengeAction(
@@ -73,16 +112,24 @@ export async function runChallengeAction(
 ) {
   if (action.kind === 'create') return create(db, actor, body);
   const { challengeId } = action;
+  if (action.kind === 'edit' || action.kind === 'activity') return manage(db, actor, challengeId, action.kind, body);
   if (action.kind === 'invite' || action.kind === 'queue' || action.kind === 'decision') {
     const challenge = await getChallengeById(db, challengeId);
     if (!challenge || challenge.owner_id !== actor.id) return failure('not_found', 404);
+    if (action.kind === 'invite' && !canEnroll(challenge)) {
+      return failure('closed', 409, ['This challenge is not accepting new invitations.']);
+    }
   }
 
   if (action.kind === 'invite') {
     const username = botUsername ?? (await telegram?.getMe())?.username;
     if (!username || !/^[A-Za-z0-9_]{1,32}$/.test(username)) return failure('app_unavailable', 503);
-    const invite = await createInviteLink(db, challengeId, actor.id);
-    return { status: 201, data: { inviteUrl: `https://t.me/${username}?start=invite_${invite.token}` } };
+    try {
+      const invite = await createInviteLink(db, challengeId, actor.id);
+      return { status: 201, data: { inviteUrl: `https://t.me/${username}?start=invite_${invite.token}` } };
+    } catch (error) {
+      return managementFailure(error);
+    }
   }
   if (action.kind === 'queue') {
     const pending = await listByChallenge(db, challengeId, 'pending');
@@ -111,6 +158,7 @@ export async function runChallengeAction(
       return { status: 200, data: { status: result.membership.status } };
     } catch (error) {
       if (!(error instanceof JoinReviewError)) throw error;
+      if (error.code === 'closed') return failure('closed', 409, [error.message]);
       return error.code === 'not_pending' ? failure('not_pending', 409, [error.message]) : failure('not_found', 404);
     }
   }
@@ -121,7 +169,7 @@ export async function runChallengeAction(
     const result = await setInitialCommitmentsForApprovedMember(db, challengeId, actor.id, books);
     if (result.ok) return { status: 201, data: { status: 'saved' } };
     if (result.code === 'not_approved') return failure('not_found', 404);
-    return failure(result.code, result.code === 'already_set_up' ? 409 : 400, result.reasons);
+    return failure(result.code, result.code === 'already_set_up' || result.code === 'closed' ? 409 : 400, result.reasons);
   }
 
   const invite = body?.['inviteToken'];

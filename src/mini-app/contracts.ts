@@ -13,7 +13,7 @@ export interface MiniAppError {
   error: 'not_found' | 'method_not_allowed' | 'app_unavailable' | 'invalid_launch' | 'invalid_session'
     | 'invalid_page' | 'invalid_invite' | 'expired_invite' | 'exhausted_invite'
     | 'invalid_field' | 'invalid_commitment' | 'closed' | 'already_member'
-    | 'already_pending' | 'already_set_up' | 'not_pending';
+    | 'already_pending' | 'already_set_up' | 'not_pending' | 'conflict';
   reasons?: string[];
 }
 export type ChallengeRole = 'owner' | 'member' | 'pending' | 'visitor';
@@ -24,13 +24,20 @@ export interface MiniAppChallengeSummary {
   penaltyBirr: number;
   visibility: 'public' | 'private';
   status: 'active' | 'paused' | 'ended';
+  archivedOn: string | null;
   role: ChallengeRole;
 }
+
+export type MiniAppChallengeAction = 'pause' | 'resume' | 'end' | 'archive' | 'restore' | 'close_enrollment' | 'open_enrollment';
 
 export interface MiniAppChallengeDetails extends MiniAppChallengeSummary {
   description: string | null;
   ownerName: string | null;
   startDate: string;
+  endDate: string | null;
+  acceptingApplications: boolean;
+  reviewingApplications: boolean;
+  management: { version: number; scheduleEditable: boolean; actions: MiniAppChallengeAction[] } | null;
   gracePeriodDays: number;
   memberCount: number;
   rules: Array<{ type: string; params: string }>;

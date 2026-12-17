@@ -50,7 +50,7 @@ async function readToday(db: DbClient, userId: number) {
     JOIN challenges c ON c.id = m.challenge_id
     LEFT JOIN commitments b ON b.membership_id = m.id AND m.status = 'approved'
     LEFT JOIN reading_logs l ON l.membership_id = m.id AND l.commitment_id = b.id AND l.log_date <= ?
-    WHERE m.user_id = ? AND m.status IN ('approved', 'pending') AND c.status = 'active'
+    WHERE m.user_id = ? AND m.status IN ('approved', 'pending') AND c.status = 'active' AND c.archived_on IS NULL
       AND (m.status = 'pending' OR (c.start_date <= ? AND (c.end_date IS NULL OR c.end_date >= ?)))
     GROUP BY c.id, m.id, b.id
     ORDER BY c.created_at DESC, c.id DESC, b.id ASC`,

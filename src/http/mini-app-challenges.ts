@@ -1,6 +1,8 @@
 import type { DbClient } from '../core/db';
 import { listByMembership } from '../core/models/commitment';
 import { findByChallengeAndUser, listByChallenge } from '../core/models/membership';
+import { todayEAT } from '../core/date';
+import { canEditSchedule, canEnroll, canReviewRequests, managementActions } from '../core/services/challenge-management';
 import {
   getChallengeDetails,
   getPublicChallengePage,
@@ -26,7 +28,8 @@ function summary(challenge: Challenge, role: ChallengeRole): MiniAppChallengeSum
     name: challenge.name,
     penaltyBirr: challenge.penalty_birr,
     visibility: challenge.visibility,
-    status: challenge.status,
+    status: challenge.status === 'active' && challenge.end_date !== null && challenge.end_date < todayEAT() ? 'ended' : challenge.status,
+    archivedOn: challenge.archived_on,
     role,
   };
 }
@@ -56,17 +59,24 @@ async function toDetails(
   membership: Membership | null,
 ): Promise<MiniAppChallengeDetails> {
   const { challenge, owner, rules, memberCount } = details;
-  const [pendingCount, needsInitialBooks] = await Promise.all([
+  const [pendingCount, needsInitialBooks, scheduleEditable] = await Promise.all([
     role === 'owner' ? listByChallenge(db, challenge.id, 'pending').then((items) => items.length) : 0,
     membership?.status === 'approved'
       ? listByMembership(db, membership.id).then((items) => items.length === 0)
       : false,
+    role === 'owner' ? canEditSchedule(db, challenge) : false,
   ]);
   return {
     ...summary(challenge, role),
     description: challenge.description,
     ownerName: owner ? (owner.username ? `@${owner.username}` : owner.first_name) : null,
     startDate: challenge.start_date,
+    endDate: challenge.end_date,
+    acceptingApplications: canEnroll(challenge),
+    reviewingApplications: canReviewRequests(challenge),
+    management: role === 'owner'
+      ? { version: challenge.manage_version, scheduleEditable, actions: managementActions(challenge) }
+      : null,
     gracePeriodDays: challenge.grace_period_days,
     memberCount,
     rules: rules.map((rule) => ({ type: rule.rule_type, params: rule.params })),
@@ -84,7 +94,8 @@ export async function challengeDetail(
   ]);
   if (!details) return null;
   const role = roleFor(details.challenge, viewerId, membership?.status);
-  if (role === 'visitor' && (details.challenge.visibility !== 'public' || details.challenge.status !== 'active')) {
+  if (role === 'visitor' && (details.challenge.visibility !== 'public' || details.challenge.status !== 'active'
+    || details.challenge.archived_on !== null || (details.challenge.end_date !== null && details.challenge.end_date < todayEAT()))) {
     return null;
   }
   return toDetails(db, details, role, membership);
@@ -95,8 +106,10 @@ export async function invitePreview(db: DbClient, token: string, viewerId: numbe
   if (result.status !== 'ok') return { status: result.status };
   const { details } = result;
   const membership = await findByChallengeAndUser(db, details.challenge.id, viewerId);
+  const role = roleFor(details.challenge, viewerId, membership?.status);
+  if (role === 'visitor' && details.challenge.archived_on !== null) return { status: 'closed' as const };
   return {
     status: 'ok' as const,
-    details: await toDetails(db, details, roleFor(details.challenge, viewerId, membership?.status), membership),
+    details: await toDetails(db, details, role, membership),
   };
 }
