@@ -201,9 +201,19 @@ Use the [prototype](../dev/mini-app/basic-features.html) with sample data. The f
 - [x] Keep existing notes on page-only edits and retain the draft while confirming a lost save response. Retrying uses the existing entry.
 - [x] Verify the SQLite suite, focused local D1 tests, and the phone-width Chromium workflow including reopening.
 - [x] Verified the staging Worker serves the Phase 1 assets and responds to the webhook.
-- [ ] Review the live Today and logging flow on a phone before pursuing the next phase.
+- [x] User approved proceeding to Phase 2.
 
 The Today screen derives position from each book commitment’s reading entries. Personal books and the Library follow in later phases. Browse, historical logging, and balances are available from Challenges.
+
+
+## Basic Mini App features — Phase 2
+
+- [x] Default creation to no penalty and migrate positive penalties and existing challenge relationships in place.
+- [x] Add owner editing, separate enrollment controls, dated activity transitions, and archive and restore. Pending applications can be reviewed while the challenge is active, even when enrollment is closed.
+- [x] Keep date changes locked after group activity. Gate pause, resume and early end on ETB challenges until balances can account for those changes. Keep prior amounts and history accessible after archiving.
+- [x] Verify the SQLite and focused local D1 suites, concurrent requests and log writes, and the mobile-width Chromium owner workflow.
+- [x] Apply the migration and verify the running Mini App on the isolated staging Worker.
+- [ ] Review challenge management on a phone before proceeding to Phase 3.
 
 ---
 
