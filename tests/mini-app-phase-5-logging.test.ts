@@ -31,7 +31,10 @@ testReadingDatabases('Phase 5 uses one log across chat and the Mini App', async 
   const entry = logPath(one.id, today);
   assert.deepEqual(await (await readingApi(db, owner, `${prefix}/my-commitments`)).json(), {
     name: challenge.name, firstDate: '2026-02-13', lastDate: today, dates: [today, '2026-02-13', '2026-02-12'],
-    books: [{ id: one.id, title: first.bookTitle, pagesPerDay: 10 }, { id: two.id, title: 'Second book', pagesPerDay: 10 }],
+    books: [
+      { id: one.id, title: first.bookTitle, pagesPerDay: 10, libraryBookId: one.library_book_id, canReplace: false },
+      { id: two.id, title: 'Second book', pagesPerDay: 10, libraryBookId: two.library_book_id, canReplace: false },
+    ],
   });
   assert.equal((await readingApi(db, null, entry)).status, 401);
   assert.equal((await readingApi(db, pending, entry)).status, 404);

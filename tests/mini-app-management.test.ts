@@ -176,6 +176,10 @@ test('SQLite management upgrade preserves existing records and positive penaltie
       assert.deepEqual(opened.raw.prepare('SELECT id, penalty_birr, manage_version FROM challenges').get(),
         { id: 3, penalty_birr: 33, manage_version: 0 });
       assert.deepEqual(opened.raw.prepare('SELECT id, note FROM reading_logs').get(), { id: 9, note: 'Kept note' });
+      assert.deepEqual(
+        opened.raw.prepare('SELECT id, user_id, starting_page, position FROM library_book_progress').get(),
+        { id: 7, user_id: 2, starting_page: 0, position: 10 },
+      );
       assert.deepEqual(opened.raw.prepare('SELECT id, token FROM invite_links').get(), { id: 11, token: 'still-valid' });
     } finally {
       opened.close();

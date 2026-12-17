@@ -35,11 +35,11 @@ testReadingDatabases('Today uses EAT and reflects legacy book progress and retri
   assert.equal((await readingApi(db, owner, log(two.id, '2026-02-13'), { pagesRead: 0 })).status, 200);
   assert.equal((await readingApi(db, owner, log(one.id, '2026-02-13'), { pagesRead: 6, note: 'A note for the group' })).status, 200);
   const first = await (await readingApi(db, owner, todayPath)).json() as MiniAppToday;
-  assert.deepEqual(first, { date: '2026-02-13', challenges: [{
+  assert.deepEqual(first, { date: '2026-02-13', personalBooks: [], challenges: [{
     id: challenge.id, name: challenge.name, pending: false, dailyTarget: 20, pagesToday: 6,
     books: [
-      { id: one.id, title: one.book_title, totalPages: 100, pagesLogged: 36, loggedToday: true },
-      { id: two.id, title: two.book_title, totalPages: 240, pagesLogged: 0, loggedToday: true },
+      { id: one.id, libraryBookId: one.library_book_id, title: one.book_title, totalPages: 100, pagesLogged: 36, loggedToday: true },
+      { id: two.id, libraryBookId: two.library_book_id, title: two.book_title, totalPages: 240, pagesLogged: 0, loggedToday: true },
     ],
   }] });
   assert.equal((await readingApi(db, null, todayPath)).status, 401);
