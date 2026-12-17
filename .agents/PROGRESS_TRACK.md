@@ -189,9 +189,21 @@
 - [x] User approved Today first, book completion on Today, and personal-only reading.
 - [x] User approved archive and restore for all challenges and approved-member access to challenge notes. Personal entries stay private.
 - [x] Verify separate personal and challenge logs update one book position while only challenge logs update group credit.
-- [ ] Review the revised prototype on a phone before shipping the Phase 1 changes.
+- [x] User approved proceeding to Phase 1.
 
 Use the [prototype](../dev/mini-app/basic-features.html) with sample data. The feature branch starts from the migration UI revisions. The prototype has no database or Telegram integration.
+
+
+## Basic Mini App features — Phase 1
+
+- [x] Open on Today and show completion for committed books alongside the daily challenge goal.
+- [x] Open a specific book’s editor from Today and save in one step. Show the saved total and the pages remaining for the date.
+- [x] Keep existing notes on page-only edits and retain the draft while confirming a lost save response. Retrying uses the existing entry.
+- [x] Verify the SQLite suite, focused local D1 tests, and the phone-width Chromium workflow including reopening.
+- [x] Verified the staging Worker serves the Phase 1 assets and responds to the webhook.
+- [ ] Review the live Today and logging flow on a phone before pursuing the next phase.
+
+The Today screen derives position from each book commitment’s reading entries. Personal books and the Library follow in later phases. Browse, historical logging, and balances are available from Challenges.
 
 ---
 
