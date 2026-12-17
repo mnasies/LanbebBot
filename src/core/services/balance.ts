@@ -2,6 +2,7 @@
 import { dateRange, dateToEAT, evaluableEndDate } from '../date';
 import type { DbClient } from '../db';
 import { getById as getChallengeById } from '../models/challenge';
+import { commitmentTarget } from './reading-target';
 import { listByMembership as listCommitmentsByMembership } from '../models/commitment';
 import {
   findByChallengeAndUser,
@@ -44,7 +45,7 @@ export async function getMissedDays(
     throw new Error('Approved membership not found for this challenge.');
   }
 
-  const commitments = await listCommitmentsByMembership(db, membershipId);
+  const commitments = await listCommitmentsByMembership(db, membershipId, true);
   const dailyTarget = commitments.reduce((sum, c) => sum + c.pages_per_day, 0);
   if (dailyTarget <= 0) {
     return [];
@@ -65,12 +66,9 @@ export async function getMissedDays(
   }
 
   const [rows, changes] = await Promise.all([
-    db.all<{ log_date: string; total: number }>(
-      `SELECT log_date, COALESCE(SUM(pages_read), 0) AS total
-       FROM reading_logs
-       WHERE membership_id = ? AND log_date >= ? AND log_date <= ?
-       GROUP BY log_date`,
-      [membershipId, evalStart, evalEnd],
+    db.all<{ log_date: string; commitment_id: number; pages_read: number }>(
+      `SELECT log_date, commitment_id, pages_read FROM reading_logs
+       WHERE membership_id = ? AND log_date <= ? ORDER BY log_date, id`, [membershipId, evalEnd],
     ),
     db.all<{ effective_date: string; action: string }>(
       `SELECT effective_date, action FROM challenge_lifecycle
@@ -79,22 +77,25 @@ export async function getMissedDays(
     ),
   ]);
 
-  const totalsByDate = new Map<string, number>(
-    rows.map((r) => [r.log_date, Number(r.total)])
-  );
-
+  const totalsByDate = new Map<string, number>();
+  for (const row of rows) totalsByDate.set(row.log_date, (totalsByDate.get(row.log_date) ?? 0) + row.pages_read);
+  const earlier = new Map<number, number>();
   const missed: string[] = [];
+  let logIndex = 0;
   let index = 0;
   let paused = false;
   for (const day of days) {
+    for (let row = rows[logIndex]; row && row.log_date < day; row = rows[++logIndex]) {
+      earlier.set(row.commitment_id, (earlier.get(row.commitment_id) ?? 0) + row.pages_read);
+    }
     for (let change = changes[index]; change && change.effective_date <= day; change = changes[++index]) {
       paused = change.action === 'pause';
     }
     if (paused) continue;
-    const logged = totalsByDate.get(day) ?? 0;
-    if (logged < dailyTarget) {
-      missed.push(day);
-    }
+    const target = commitments.reduce((sum, book) => sum + commitmentTarget(
+      book, earlier.get(book.id) ?? 0, day, challenge.penalty_birr,
+    ), 0);
+    if ((totalsByDate.get(day) ?? 0) < target) missed.push(day);
   }
   return missed;
 }

@@ -65,6 +65,10 @@ export interface Commitment {
   total_pages: number;
   pages_per_day: number;
   target_end_date: string | null;
+  library_book_id: number | null;
+  starting_page: number;
+  effective_on: string | null;
+  retired_on: string | null;
   created_at: string;
 }
 

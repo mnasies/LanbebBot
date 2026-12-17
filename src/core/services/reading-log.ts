@@ -1,5 +1,5 @@
 // Business logic: log/edit reading, check daily targets, and view member progress.
-import { isValidDateString, todayEAT } from '../date';
+import { dateToEAT, isValidDateString, todayEAT } from '../date';
 import type { DbClient } from '../db';
 import { getById as getChallengeById } from '../models/challenge';
 import {
@@ -27,6 +27,7 @@ import type {
   ReadingLog,
   User,
 } from '../types';
+import { commitmentApplies, dailyReadingTarget } from './reading-target';
 import { getChallengeRules } from './challenge';
 import { canReviewRequests } from './challenge-management';
 import { validateCommitments } from './commitment';
@@ -149,7 +150,7 @@ export async function getReadingOptions(db: DbClient, challengeId: number, userI
   if (challenge.archived_on !== null || challenge.status !== 'active') {
     throw new ReadingLogError('closed', 'Reading can only be logged while the challenge is active.');
   }
-  const commitments = await listCommitmentsByMembership(db, membership.id);
+  const commitments = await listCommitmentsByMembership(db, membership.id, true);
   return { challenge, membership, commitments, today: todayEAT() };
 }
 
@@ -157,7 +158,8 @@ export async function getEditableLog(
   db: DbClient, input: Pick<LogReadingInput, 'userId' | 'challengeId' | 'commitmentId' | 'logDate'>,
 ) {
   const { challenge, membership, commitments, today } = await getReadingOptions(db, input.challengeId, input.userId);
-  if (!commitments.some((book) => book.id === input.commitmentId)) {
+  const book = commitments.find((candidate) => candidate.id === input.commitmentId);
+  if (!book) {
     throw new ReadingLogError('not_found', 'Selected book commitment does not belong to your membership.');
   }
   if (!isValidDateString(input.logDate)) {
@@ -172,6 +174,10 @@ export async function getEditableLog(
   if (challenge.end_date && input.logDate > challenge.end_date) {
     throw new ReadingLogError('invalid_field', `Cannot log reading after the challenge end date (${challenge.end_date}).`);
   }
+  if (!commitmentApplies(book, input.logDate)
+    || (book.effective_on !== null && input.logDate < dateToEAT(membership.joined_at ?? membership.created_at))) {
+    throw new ReadingLogError('closed', 'This book was not assigned to the challenge on that date.');
+  }
   const lastChange = await db.get<{ action: string }>(
     `SELECT action FROM challenge_lifecycle
      WHERE challenge_id = ? AND effective_date <= ? AND action IN ('pause', 'resume')
@@ -181,14 +187,14 @@ export async function getEditableLog(
     throw new ReadingLogError('closed', 'This challenge was paused on that date.');
   }
   const existing = await getByKey(db, membership.id, input.commitmentId, input.logDate);
-  return { membership, commitments, existing };
+  return { challenge, membership, commitments, existing };
 }
 
 export async function logReading(
   db: DbClient,
   input: LogReadingInput
 ): Promise<LogReadingResult> {
-  const { membership, commitments, existing } = await getEditableLog(db, input);
+  const { challenge, membership, commitments, existing } = await getEditableLog(db, input);
   if (!Number.isInteger(input.pagesRead) || input.pagesRead < 0 || input.pagesRead > 50_000) {
     throw new ReadingLogError('invalid_field', 'Pages read must be a whole number between 0 and 50,000.');
   }
@@ -205,11 +211,14 @@ export async function logReading(
     preserveNote: input.preserveNote,
   });
 
-  if (!log) throw new ReadingLogError('closed', 'Challenge activity changed while saving this entry.');
+  if (!log) {
+    await getEditableLog(db, input);
+    throw new ReadingLogError('invalid_field', 'The entry exceeds the book’s remaining pages. Check earlier entries or switch editions.');
+  }
 
   const logsOnDate = await getByMembershipAndDate(db, membership.id, input.logDate);
   const totalPagesOnDate = logsOnDate.reduce((sum, item) => sum + item.pages_read, 0);
-  const dailyTarget = commitments.reduce((sum, item) => sum + item.pages_per_day, 0);
+  const dailyTarget = await dailyReadingTarget(db, membership.id, commitments, input.logDate, challenge.penalty_birr);
 
   return {
     log,
@@ -236,7 +245,7 @@ export async function setInitialCommitmentsForApprovedMember(
   if (!challenge || !canReviewRequests(challenge)) {
     return { ok: false, code: 'closed', reasons: ['Book setup is available while the challenge is active.'] };
   }
-  const existing = await listCommitmentsByMembership(db, membership.id);
+  const existing = await listCommitmentsByMembership(db, membership.id, true);
   if (existing.length > 0) {
     return { ok: false, code: 'already_set_up', reasons: ['Commitments are already set for this challenge.'] };
   }
@@ -256,7 +265,8 @@ export async function listChallengeMembersProgress(
   db: DbClient,
   challengeId: number
 ): Promise<MemberProgressSummary[]> {
-  const memberships = await listByChallenge(db, challengeId, 'approved');
+  const [memberships, challenge] = await Promise.all([listByChallenge(db, challengeId, 'approved'), getChallengeById(db, challengeId)]);
+  if (!challenge) return [];
   const today = todayEAT();
   const result: MemberProgressSummary[] = [];
 
@@ -264,8 +274,8 @@ export async function listChallengeMembersProgress(
     const user = await findUserById(db, membership.user_id);
     if (!user) continue;
 
-    const commitments = await listCommitmentsByMembership(db, membership.id);
-    const dailyTarget = commitments.reduce((sum, c) => sum + c.pages_per_day, 0);
+    const commitments = await listCommitmentsByMembership(db, membership.id, true);
+    const dailyTarget = await dailyReadingTarget(db, membership.id, commitments, today, challenge.penalty_birr);
 
     const [commitmentTotals, todayLogs] = await Promise.all([
       Promise.all(commitments.map((c) => sumPagesByCommitment(db, c.id))),
@@ -278,7 +288,7 @@ export async function listChallengeMembersProgress(
     result.push({
       membership,
       user,
-      booksCount: commitments.length,
+      booksCount: commitments.filter((book) => commitmentApplies(book, today)).length,
       dailyTarget,
       totalPagesLogged,
       todayPagesLogged,
@@ -305,13 +315,12 @@ export async function getMemberReadingDetails(
   const user = await findUserById(db, membership.user_id);
   if (!user) return null;
 
-  const commitments = await listCommitmentsByMembership(db, membership.id);
+  const commitments = await listCommitmentsByMembership(db, membership.id, true);
   const bookTitleById = new Map<number, string>(
     commitments.map((c) => [c.id, c.book_title])
   );
-  const dailyTarget = commitments.reduce((sum, c) => sum + c.pages_per_day, 0);
-
   const today = todayEAT();
+  const dailyTarget = await dailyReadingTarget(db, membership.id, commitments, today, challenge.penalty_birr);
   const [todayLogs, logs, commitmentTotals] = await Promise.all([
     getByMembershipAndDate(db, membership.id, today),
     listLogsByMembership(db, membership.id, logLimit),
@@ -324,7 +333,7 @@ export async function getMemberReadingDetails(
     const totalPagesLogged = commitmentTotals[idx] ?? 0;
     const percentComplete = Math.min(
       100,
-      Math.round((totalPagesLogged / commitment.total_pages) * 100)
+      Math.round(((commitment.starting_page + totalPagesLogged) / commitment.total_pages) * 100)
     );
     return {
       commitment,
@@ -344,7 +353,8 @@ export async function getMemberReadingDetails(
     user,
     dailyTarget,
     todayPagesLogged,
-    bookProgress,
+    bookProgress: bookProgress.filter(({ commitment, totalPagesLogged }) =>
+      commitmentApplies(commitment, today) || (commitment.retired_on !== null && totalPagesLogged > 0)),
     recentLogs,
   };
 }

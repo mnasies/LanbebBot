@@ -264,15 +264,15 @@ export async function submitJoinRequest(
   statements.push(insertCommitments(commitments, 'm.challenge_id = ? AND m.user_id = ? AND changes() = 1', [
     challengeId, userId,
   ]));
-  // A returning applicant replaces their previous draft. The newest rows are the books just inserted.
+  // Keep books from previous applications and memberships in reading history.
   statements.push({
-    sql: `DELETE FROM commitments AS prior
+    sql: `UPDATE commitments AS prior SET retired_on = COALESCE(retired_on, ?)
       WHERE changes() = ?
         AND prior.membership_id = (SELECT id FROM memberships WHERE challenge_id = ? AND user_id = ?)
         AND prior.id NOT IN (
           SELECT id FROM commitments WHERE membership_id = prior.membership_id ORDER BY id DESC LIMIT ?
         )`,
-    params: [commitments.length, challengeId, userId, commitments.length],
+    params: [date, commitments.length, challengeId, userId, commitments.length],
   });
   const [request] = await db.batch(statements);
   const membership = await findByChallengeAndUser(db, challengeId, userId);

@@ -102,6 +102,10 @@ export function initSqliteSchema(db: Database.Database): void {
     if (!columns.some(({ name }) => name === 'manage_version')) {
       db.exec(readFileSync(new URL('../../migrations/0002_challenge_management.sql', import.meta.url), 'utf8'));
     }
+    const books = db.pragma('table_info(commitments)') as Array<{ name: string }>;
+    if (!books.some(({ name }) => name === 'library_book_id')) {
+      db.exec(readFileSync(new URL('../../migrations/0003_reading_library.sql', import.meta.url), 'utf8'));
+    }
   }).immediate();
 }
 

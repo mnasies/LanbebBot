@@ -78,8 +78,15 @@ export async function upsert(
     WHERE EXISTS (
       SELECT 1 FROM memberships m JOIN challenges c ON c.id = m.challenge_id
       JOIN commitments b ON b.membership_id = m.id
+      LEFT JOIN library_book_progress p ON p.id = b.library_book_id
+      LEFT JOIN reading_logs prior ON prior.commitment_id = b.id AND prior.log_date = ?
       WHERE m.id = ? AND b.id = ? AND m.status = 'approved' AND c.status = 'active' AND c.archived_on IS NULL
         AND c.start_date <= ? AND (c.end_date IS NULL OR c.end_date >= ?)
+        AND (b.effective_on IS NULL OR (b.effective_on <= ? AND date(COALESCE(m.joined_at, m.created_at), '+3 hours') <= ?))
+        AND (b.retired_on IS NULL OR b.retired_on > ?)
+        AND (c.penalty_birr > 0 OR p.id IS NULL OR ? <= MAX(
+          COALESCE(prior.pages_read, 0), p.total_pages - p.position + COALESCE(prior.pages_read, 0)
+        ))
         AND COALESCE((
           SELECT action FROM challenge_lifecycle
           WHERE challenge_id = c.id AND effective_date <= ? AND action IN ('pause', 'resume')
@@ -100,10 +107,15 @@ export async function upsert(
       cleanNote,
       now,
       now,
+      input.logDate,
       input.membershipId,
       input.commitmentId,
       input.logDate,
       input.logDate,
+      input.logDate,
+      input.logDate,
+      input.logDate,
+      input.pagesRead,
       input.logDate,
       input.preserveNote ? 1 : 0,
     ]
