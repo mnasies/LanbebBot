@@ -5,7 +5,7 @@ import type {
   MiniAppMemberDetails, MiniAppMemberProgress,
   MiniAppBalances, MiniAppChallengeBalance,
   MiniAppChallengeAction, MiniAppLibraryBook, MiniAppLibraryDetail, MiniAppPersonalEntry,
-  MiniAppLibraryHistory,
+  MiniAppLibraryHistory, MiniAppReadingDays,
 } from './contracts';
 import { booksForm, challengeDetailsForm, challengeForm, personalBookForm } from './challenge-forms.js';
 import { button, element } from './dom.js';
@@ -14,6 +14,8 @@ import { todayContent } from './today.js';
 import { memberDetails, memberList } from './member-progress.js';
 import { balanceSummary, challengeBalance } from './balances.js';
 import { bookProgress, historyEntries, historyFilters, type HistorySelection } from './library.js';
+import { readingDayCards, adjustmentForm } from './reading-days.js';
+import { noticeCards, reminderForm, type Inbox } from './notices.js';
 
 const roles: Record<ChallengeRole, string> = {
   owner: 'Owner',
@@ -364,6 +366,9 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     if (item.role === 'owner' || item.role === 'member') {
       panel.append(button('Members & Reading', () => showMembers(item, reload), 'secondary-button'));
       panel.append(button('Challenge balances', () => showChallengeBalance(item.id, reload), 'secondary-button'));
+      if (item.finalizedDaysFrom) {
+        panel.append(button('Reading days', () => showReadingDays(item.id, reload), 'secondary-button'));
+      }
     }
     if (item.role === 'owner') {
       panel.append(button('Manage challenge', () => showManage(item.id, reload), 'secondary-button'));
@@ -538,6 +543,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
   function showToday() {
     select('today');
     void show('Today', () => request<MiniAppToday>('/api/me/today'), (view) => {
+      panel.append(button('Notifications', () => showInbox(), 'secondary-button'));
       panel.append(todayContent(view, {
         open: (item) => openChallenge(item.id, showToday),
         log: (item, bookId) => showReading(item, showToday, bookId),
@@ -548,6 +554,38 @@ export function showChallenges(token: string, closeApp?: () => void): void {
         personal: (id) => showPersonalReading(id, showToday),
       }));
     });
+  }
+
+  function showInbox(cursors: number[] = []) {
+    const before = cursors.at(-1);
+    const path = '/api/me/notices';
+    const back = () => showInbox(cursors);
+    void show('Notifications', () => request<Inbox>(before ? `${path}?before=${before}` : path), (inbox) => {
+      panel.append(button('Reminder settings', () => {
+        const { form, value } = reminderForm(inbox.reminderHour);
+        showForm('Reminder settings', back, form, 'Save reminder', () =>
+          request('/api/me/reminder', {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hour: value() }),
+          }), back, back);
+      }, 'secondary-button'));
+      panel.append(noticeCards(inbox, (notice) => {
+        void request(`${path}/${notice.id}`, { method: 'PUT' }).catch(() => {});
+        if (notice.kind === 'missed') {
+          const reload = () => showInbox(cursors);
+          void show('Challenge progress', () => request<MiniAppChallengeDetails>(`/api/challenges/${notice.challengeId}`),
+            (item) => showMembers(item, reload), reload);
+        }
+        else if (notice.kind === 'request') showQueue(notice.challengeId, back, true);
+        else if (notice.kind === 'rejected') {
+          page('Application declined', back);
+          panel.append(element('p', 'notice', `Your application to join ${notice.challengeName} was declined.`));
+        } else openChallenge(notice.challengeId, back);
+      }));
+      if (inbox.next || cursors.length) pagination(cursors.length, inbox.next !== null, (next) => {
+        if (next < cursors.length) showInbox(cursors.slice(0, -1));
+        else if (inbox.next) showInbox([...cursors, inbox.next]);
+      });
+    }, showToday);
   }
 
   function showMine(notice?: string) {
@@ -648,6 +686,21 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     void show('Challenge balances', () => request<MiniAppChallengeBalance>(`/api/challenges/${id}/balance`), (view, heading) => {
       heading.textContent = view.challengeName;
       panel.append(challengeBalance(view));
+      panel.append(button('Open challenge', () => openChallenge(id, back), 'secondary-button'));
+    }, back);
+  }
+
+  function showReadingDays(id: number, back: () => void, pageIndex = 0) {
+    const path = `/api/challenges/${id}/reading-days`;
+    const reload = () => showReadingDays(id, back, pageIndex);
+    void show('Reading days', () => request<MiniAppReadingDays>(`${path}?page=${pageIndex}`), (days) => {
+      panel.append(readingDayCards(days, (row) => {
+        const { form, values } = adjustmentForm(row.pages);
+        showForm('Adjust finalized day', reload, form, 'Save adjustment',
+          () => post(path, { membershipId: row.membershipId, date: row.date, ...values() }),
+          reload, reload);
+      }));
+      if (days.next || pageIndex) pagination(pageIndex, days.next, (next) => showReadingDays(id, back, next));
     }, back);
   }
 
@@ -683,7 +736,9 @@ export function showChallenges(token: string, closeApp?: () => void): void {
           page(result.wasUpdate ? 'Log updated' : 'Log saved', back);
           panel.append(
             element('p', 'notice', `${result.entry.pagesRead} pages recorded for ${result.date} (EAT).`),
-            element('p', 'notice', `${result.targetMet ? 'Daily target met.' : 'Daily progress.'} ${result.totalPagesOnDate}/${result.dailyTarget} pages.`),
+            element('p', 'notice', result.dailyTarget > 0
+              ? `${result.targetMet ? 'Daily target met.' : 'Daily progress.'} ${result.totalPagesOnDate}/${result.dailyTarget} pages.`
+              : 'No challenge goal for this date.'),
           );
           const remaining = Math.max(0, result.dailyTarget - result.totalPagesOnDate);
           if (remaining > 0) panel.append(element('p', 'detail-state', `${remaining} pages remaining for this date.`));

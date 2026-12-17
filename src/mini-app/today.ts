@@ -30,7 +30,9 @@ export function todayContent(view: MiniAppToday, actions: TodayActions): Documen
     section.append(element('h3', undefined, challenge.name));
     if (challenge.books.length > 0) {
       const goal = challenge.pagesToday >= challenge.dailyTarget ? ' · Goal met' : '';
-      section.append(element('p', 'detail-state', `${challenge.pagesToday} / ${challenge.dailyTarget} challenge pages today${goal}`));
+      const today = challenge.dailyTarget > 0 ? `${challenge.pagesToday} / ${challenge.dailyTarget} challenge pages today${goal}`
+        : `${challenge.pagesToday} challenge pages today · No goal`;
+      section.append(element('p', 'detail-state', today));
       for (const book of challenge.books) {
         const row = element('div', 'reading-summary today-book');
         const position = Math.min(book.pagesLogged, book.totalPages);

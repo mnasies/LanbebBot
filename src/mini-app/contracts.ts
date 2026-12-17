@@ -32,6 +32,7 @@ export type MiniAppChallengeAction = 'pause' | 'resume' | 'end' | 'archive' | 'r
 
 export interface MiniAppChallengeDetails extends MiniAppChallengeSummary {
   applicationStatus?: 'declined';
+  finalizedDaysFrom?: string;
   description: string | null;
   ownerName: string | null;
   startDate: string;
@@ -173,4 +174,23 @@ export interface MiniAppBalances {
   totalOwedByMe: number;
   totalOwedToMe: number;
   netOverall: number;
+}
+
+export interface MiniAppReadingDays {
+  results: Array<{
+    membershipId: number;
+    date: string;
+    goal: number;
+    pages: number;
+    originalPages: number;
+    outcome: 'met' | 'below' | 'none';
+    penaltyBirr: number;
+    adjustmentReason: string | null;
+    name: string;
+    recipients: string[];
+  }>;
+  next: boolean;
+  owner: boolean;
+  policyFrom: string;
+  deadline: string;
 }
