@@ -10,7 +10,6 @@
     .app-header { padding-bottom: .8rem; }
     .avatar { border: 0; background: var(--tint); color: var(--accent); border-radius: 50%; width: 2.75rem; height: 2.75rem; font-weight: 700; }
     .preview-controls { padding: .8rem; background: var(--surface); border-radius: var(--radius); }
-    .preview-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: .65rem; }
     .preview-controls > summary { cursor: pointer; font-size: .83rem; color: var(--muted); }
     .preview-controls label { margin-top: .5rem; }
     .preview-controls select { font-size: .84rem; }
@@ -50,10 +49,6 @@
   </header>
   <details open class="preview-controls">
     <summary>Interactive prototype · sample data</summary>
-    <div class="preview-options">
-      <label class="form-field">Start screen
-        <select id="layout"><option>Today</option><option>Challenges</option><option>Library</option></select>
-      </label>
       <label class="form-field">Reader scenario
         <select id="scenario">
           <option value="single">One active challenge</option>
@@ -64,7 +59,6 @@
           <option value="complete">Daily goal met</option>
         </select>
       </label>
-    </div>
   </details>
   <div id="challenge-panel"></div>
   <nav class="tabs" aria-label="App navigation"></nav>
@@ -72,13 +66,12 @@
 <script>
   const panel = document.querySelector('#challenge-panel');
   const tabs = document.querySelector('.tabs');
-  const layout = document.querySelector('#layout');
   const scenario = document.querySelector('#scenario');
   const sampleDate = '2026-12-15';
   const challengeTitle = 'Evening Reading Circle';
   const inviteTitle = 'Weekend Readers';
   const sampleBook = 'The Book of Disquiet';
-  let goals, logs, application, activity, enrollmentOpen, challengeName, penalty, view, back, libraryTab, selectedGoal, notice;
+  let goals, logs, personalLogs, application, activity, enrollmentOpen, challengeName, penalty, view, back, libraryTab, selectedGoal, notice;
 
   const safe = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const button = (label, target, style = 'secondary-button') =>
@@ -86,14 +79,19 @@
   const intro = (title, subtitle = '') =>
     `<h2>${title}</h2>${subtitle && `<p class="detail-state">${subtitle}</p>`}`;
   const progress = (current, target) =>
-    `<progress aria-label="Reading progress" value="${current}" max="${target}"></progress>`;
+    `<progress aria-label="Book completion" value="${current}" max="${target}"></progress>`;
+  const position = index => goals[index].start + (logs.get(index)?.pages ?? 0) + (personalLogs.get(index)?.pages ?? 0);
+  const title = (goal, index) => goal.challenge ? (index === 0 ? challengeName : goal.challenge) : 'Personal reading';
+  const findOwnerGoal = () => goals.findIndex(goal => goal.owner);
+  const canLogForChallenge = index => Boolean(goals[index].challenge) && (!goals[index].owner || activity === 'Active');
 
   function reset() {
-    const primary = { challenge: challengeTitle, book: sampleBook, start: 80, total: 240, target: 20 };
+    const primary = { challenge: challengeTitle, book: sampleBook, start: 80, total: 240, target: 20, owner: true };
     const secondary = { challenge: 'Morning Pages', book: 'A Field Guide to Getting Lost', start: 46, total: 209, target: 12 };
     goals = ['new', 'invite', 'pending'].includes(scenario.value) ? [] :
       scenario.value === 'multiple' ? [primary, secondary] : [primary];
     logs = new Map(scenario.value === 'complete' ? [[0, { pages: 20, note: '' }]] : []);
+    personalLogs = new Map();
     application = scenario.value === 'pending' ? { title: sampleBook, start: 80 } : null;
     activity = 'Active';
     enrollmentOpen = true;
@@ -102,31 +100,33 @@
     selectedGoal = 0;
     libraryTab = 'Reading';
     notice = '';
-    back = layout.value;
-    show(scenario.value === 'invite' ? 'Invite' : layout.value);
+    back = 'Today';
+    show(scenario.value === 'invite' ? 'Invite' : 'Today');
   }
 
-  function logButton(index, label = logs.has(index) ? 'Edit today’s log' : 'Log today') {
+  function logButton(index, label = (canLogForChallenge(index) ? logs : personalLogs).has(index) ? 'Edit today’s log' : 'Log today') {
     return `<button type="button" data-goal="${index}" class="primary-button">${label}</button>`;
   }
 
   function goalCards() {
-    const order = goals.map((goal, index) => ({ goal, index, pages: logs.get(index)?.pages ?? 0 }))
-      .filter(({ index }) => index !== 0 || activity === 'Active');
-    order.sort((a, b) => (a.pages >= a.goal.target) - (b.pages >= b.goal.target));
+    const order = goals.map((goal, index) => ({ goal, index, pages: logs.get(index)?.pages ?? 0 }));
+    const priority = ({ goal, index, pages }) => canLogForChallenge(index) && pages < goal.target ? 0 : 1;
+    order.sort((a, b) => priority(a) - priority(b));
     return order.map(({ goal, index, pages }) => `<article class="tile">
-      <p class="kicker">${safe(index === 0 ? challengeName : goal.challenge)}</p>
+      <p class="kicker">${safe(title(goal, index))}</p>
       <h3 class="book">${safe(goal.book)}</h3>
-      <p class="label">Page ${goal.start + pages} of ${goal.total}</p>
-      <div class="stats"><strong>${pages} / ${goal.target}</strong><span class="label">${pages >= goal.target ? 'Goal met' : 'pages today'}</span></div>
-      ${progress(pages, goal.target)}
-      <div class="actions">${logButton(index)}${index === 0 ? button('Group progress', 'Members') : ''}</div>
+      <div class="stats"><strong>Page ${position(index)} of ${goal.total}</strong><span class="label">${Math.round(position(index) / goal.total * 100)}% complete</span></div>
+      ${progress(position(index), goal.total)}
+      ${canLogForChallenge(index)
+        ? `<p class="label">${pages} / ${goal.target} challenge pages today${pages >= goal.target ? ' · Goal met' : ''}</p>`
+        : '<p class="label">Log for yourself. Your pages stay private.</p>'}
+      <div class="actions">${logButton(index)}${goal.owner ? button('Group progress', 'Members') : ''}</div>
     </article>`).join('');
   }
 
   function newReader() {
     return `<p class="empty">Join with a friend’s invite or create a challenge for your group.</p>
-      <div class="actions">${button('Join a challenge', 'Browse', 'primary-button')}${button('Create a challenge', 'Create')}</div>`;
+      <div class="actions">${button('Add a personal book', 'Add book', 'primary-button')}${button('Join a challenge', 'Browse')}${button('Create a challenge', 'Create')}</div>`;
   }
 
   function pending() {
@@ -139,30 +139,37 @@
       data-filter="${label}" aria-pressed="${libraryTab === label}">${label}</button>`).join('');
     let content;
     if (libraryTab === 'Completed') {
-      content = '<article class="tile"><h3>A Room of One’s Own</h3><p class="detail-state">112 of 112 pages · Completed</p></article>';
+      content = goals.map((goal, index) => position(index) >= goal.total
+        ? `<article class="tile"><h3>${safe(goal.book)}</h3><p class="detail-state">${goal.total} of ${goal.total} pages · Completed</p></article>`
+        : '').join('') + '<article class="tile"><h3>A Room of One’s Own</h3><p class="detail-state">112 of 112 pages · Completed</p></article>';
     } else if (libraryTab === 'History') {
-      const items = [...logs].map(([index, entry]) => `<article class="tile">
-        <h3>${safe(goals[index].book)}</h3><p class="detail-state">15 Dec · ${entry.pages} pages · ${safe(goals[index].challenge)}</p>
-        ${entry.note ? `<p>${safe(entry.note)}</p>` : ''}</article>`).join('');
+      const historyCard = ([index, entry], personal) => `<article class="tile">
+        <h3>${safe(goals[index].book)}</h3><p class="detail-state">15 Dec · ${entry.pages} pages · ${personal ? 'Personal reading' : safe(title(goals[index], index))}</p>
+        ${entry.note ? `<p>${safe(entry.note)}</p>` : ''}</article>`;
+      const items = [...Array.from(logs, entry => historyCard(entry, false)), ...Array.from(personalLogs, entry => historyCard(entry, true))].join('');
       content = items || '<p class="empty">Reading logs will appear here after you save one.</p>';
     } else {
-      content = goals.map((goal, index) => `<article class="tile"><h3>${safe(goal.book)}</h3>
-        <p class="detail-state">${safe(goal.challenge)} · Page ${goal.start + (logs.get(index)?.pages ?? 0)} of ${goal.total}</p>
-        ${index !== 0 || activity === 'Active' ? `<div class="actions">${logButton(index, 'Continue reading')}</div>` : `<p class="label">Challenge ${activity.toLowerCase()}</p>`}</article>`).join('') || '<p class="empty">Books from your challenges will appear here.</p>';
+      content = goals.map((goal, index) => position(index) >= goal.total ? '' : `<article class="tile"><h3>${safe(goal.book)}</h3>
+        <p class="detail-state">${safe(title(goal, index))} · Page ${position(index)} of ${goal.total}</p>
+        <div class="actions">${logButton(index, 'Continue reading')}</div></article>`).join('') || '<p class="empty">Add a personal book or join a challenge to start your library.</p>';
     }
     return `${intro('Library', 'Books and reading history')}<div class="section">
-      <div class="selection" aria-label="Library filters">${filters}</div>${content}</div>`;
+      <div class="selection" aria-label="Library filters">${filters}</div>
+      ${button('Add a personal book', 'Add book')}${content}</div>`;
   }
 
   function editor() {
     const goal = goals[selectedGoal];
-    const entry = logs.get(selectedGoal);
-    return `${intro(entry ? 'Edit today’s log' : 'Log today', safe(selectedGoal === 0 ? challengeName : goal.challenge))}
+    const canChoose = canLogForChallenge(selectedGoal);
+    const entry = (canChoose ? logs : personalLogs).get(selectedGoal);
+    return `${intro(entry ? 'Edit today’s log' : 'Log today', safe(goal.book))}
       <form class="challenge-form" data-form="log">
-        <p class="kicker">${safe(goal.book)}</p>
+        ${canChoose ? `<label class="form-field">Count these pages toward
+          <select name="credit"><option value="challenge">${safe(title(goal, selectedGoal))}</option><option value="personal">Just my book</option></select></label>`
+          : '<p class="callout">Just my book · Private</p>'}
         <label class="form-field">Date (EAT)<input name="date" type="date" value="${sampleDate}" disabled></label>
-        <label class="form-field">Pages read<input name="pages" type="number" min="0" max="${goal.total - goal.start}" value="${entry?.pages ?? ''}" inputmode="numeric" required></label>
-        <label class="form-field">Note (optional, private)<textarea name="note" rows="2">${safe(entry?.note ?? '')}</textarea></label>
+        <label class="form-field">Pages read<input name="pages" type="number" min="0" max="${goal.total - position(selectedGoal) + (entry?.pages ?? 0)}" value="${entry?.pages ?? ''}" inputmode="numeric" required></label>
+        <label class="form-field"><span data-note-label>${canChoose ? 'Note (optional, visible to approved members)' : 'Note (optional, private)'}</span><textarea name="note" rows="2">${safe(entry?.note ?? '')}</textarea></label>
         <button type="submit" class="primary-button submit">Save log</button>
       </form>`;
   }
@@ -180,7 +187,7 @@
           ${activity === 'Active' ? '<button type="button" class="secondary-button" data-action="Paused">Pause</button>' : ''}
           ${activity === 'Paused' ? '<button type="button" class="secondary-button" data-action="Active">Resume</button><button type="button" class="secondary-button" data-action="Archived">Archive</button>' : ''}
           ${activity === 'Archived' ? '<button type="button" class="secondary-button" data-action="Paused">Restore</button>' : ''}</div>
-          <p class="detail-state">Deletion is unavailable for this sample with reading history.</p>
+          <p class="detail-state">Archiving keeps challenge and reading history.</p>
         </article>
       </div>`;
   }
@@ -192,8 +199,10 @@
           <div class="section">${goalCards()}${pending()}${!goals.length && !application ? newReader() : ''}</div>`;
       case 'Challenges':
         return `${intro('Challenges')}<div class="actions">${button('Create', 'Create', 'primary-button')}${button('Browse', 'Browse')}</div>
-          <div class="section">${goals.length ? `<article class="tile"><p class="kicker">Owner · ${activity}</p><h3>${safe(challengeName)}</h3>
-          <div class="actions">${button('Open challenge', 'Challenge')}${activity === 'Active' ? logButton(0) : ''}</div></article>` : !application ? newReader() : ''}${pending()}</div>`;
+          <div class="section">${goals.map((goal, index) => goal.challenge ? `<article class="tile">
+            <p class="kicker">${goal.owner ? 'Owner · '+activity : 'Member'}</p><h3>${safe(title(goal, index))}</h3>
+            <div class="actions">${goal.owner ? button('Open challenge', 'Challenge') : ''}${canLogForChallenge(index) ? logButton(index) : ''}</div>
+          </article>` : '').join('')}${pending()}</div>`;
       case 'Library': return library();
       case 'Profile':
         return `${intro('Mina', 'Your reading records and account')}<div class="section"><article class="tile"><h3>Personal reading</h3>
@@ -203,11 +212,12 @@
           <p class="detail-state">15 pages a day · No penalty</p><div class="actions">${button('View challenge', 'Invite', 'primary-button')}</div></article></div>`;
       case 'Invite':
         return `${intro(inviteTitle, '15 pages a day · No penalty')}
-          <p class="notice">Approved members can see your challenge progress. Reading notes are private in this prototype.</p>
+          <p class="notice">Approved members can see your challenge progress and notes on entries you log for this challenge.</p>
           <div class="actions">${button('Request to join', 'Join', 'primary-button')}</div>`;
       case 'Join':
         return `${intro('Your book', inviteTitle)}<form class="challenge-form" data-form="join">
           <label class="form-field">Book<select name="method"><option value="library">Pick from library · ${sampleBook}</option>
+          ${goals.map((goal, index) => `<option value="${index}">${safe(goal.book)}</option>`).join('')}
           <option value="new">Add a book</option></select></label>
           <label class="form-field" id="new-title" hidden>Title<input name="title" maxlength="100" disabled></label>
           <label class="form-field">Total pages<input name="total" type="number" min="1" value="240" required></label>
@@ -220,11 +230,21 @@
           <div class="section"><p class="detail-state">${enrollmentOpen ? 'Accepting applications' : 'Applications closed'} · 20 pages a day</p>
           <div class="actions">${button('Manage', 'Manage', 'primary-button')}${button('Members', 'Members')}</div></div>`;
       case 'Members':
+        const challengeEntry = logs.get(findOwnerGoal());
         return `${intro('Members', safe(challengeName))}<div class="section"><article class="tile">
-          <div class="stats"><h3>Mina</h3><span>${logs.get(0)?.pages ?? 0} / 20 today</span></div></article>
+          <div class="stats"><h3>Mina</h3><span>${challengeEntry?.pages ?? 0} / 20 today</span></div>
+          ${challengeEntry?.note ? `<p class="detail-state">${safe(challengeEntry.note)}</p>` : ''}</article>
           <article class="tile"><div class="stats"><h3>Samri</h3><span>20 / 20 today</span></div></article></div>`;
       case 'Manage': return manage();
       case 'Log': return editor();
+      case 'Add book':
+        return `${intro('Add a personal book', 'Your reading stays in your library.')}
+          <form class="challenge-form" data-form="personal">
+            <label class="form-field">Title<input name="title" maxlength="100" required></label>
+            <label class="form-field">Total pages<input name="total" type="number" min="1" required></label>
+            <label class="form-field">Last page finished<input name="start" type="number" min="0" value="0" required></label>
+            <button type="submit" class="primary-button">Add book</button>
+          </form>`;
       case 'Create':
         return `${intro('Create a challenge')}<form class="challenge-form" data-form="create">
           <label class="form-field">Challenge name<input name="title" required maxlength="100"></label>
@@ -236,8 +256,7 @@
   }
 
   function show(next) {
-    const main = layout.value === 'Today' ? ['Today', 'Challenges', 'Library'] :
-      layout.value === 'Challenges' ? ['Challenges', 'Library', 'Profile'] : ['Library', 'Challenges', 'Profile'];
+    const main = ['Today', 'Challenges', 'Library'];
     if (main.includes(next)) back = next;
     view = next;
     tabs.innerHTML = main.map(name => `<button type="button" data-view="${name}" ${view === name ? 'aria-current="page"' : ''}>${name}</button>`).join('');
@@ -272,20 +291,35 @@
       amount.disabled = event.target.value !== 'etb';
       amount.parentElement.hidden = amount.disabled;
     }
-    const form = event.target.closest('[data-form="join"]');
+    const logging = event.target.closest('[data-form="log"]');
+    if (logging && event.target === logging.elements.credit) {
+      const entry = (event.target.value === 'personal' ? personalLogs : logs).get(selectedGoal);
+      const { pages, note } = logging.elements;
+      pages.value = entry?.pages ?? '';
+      pages.max = goals[selectedGoal].total - position(selectedGoal) + (entry?.pages ?? 0);
+      note.value = entry?.note ?? '';
+      logging.querySelector('[data-note-label]').textContent = event.target.value === 'personal'
+        ? 'Note (optional, private)' : 'Note (optional, visible to approved members)';
+    }
+    const form = event.target.closest('[data-form="join"], [data-form="personal"]');
     if (!form) return;
     const { method, total, start, title } = form.elements;
     if (event.target === method) {
       title.disabled = method.value !== 'new';
       title.required = !title.disabled;
       title.parentElement.hidden = title.disabled;
-      start.value = method.value === 'new' ? '0' : '80';
+      const existing = goals[Number(method.value)];
+      total.value = existing?.total ?? 240;
+      start.value = existing ? position(Number(method.value)) : method.value === 'new' ? '0' : '80';
     }
     start.max = Math.max(0, total.valueAsNumber - 1);
     const next = start.valueAsNumber + 1;
-    form.querySelector('output').textContent = start.validity.valid && next > 0
-      ? `Resume at page ${next}. Earlier pages count toward book progress only.`
-      : 'Enter a last page below the total page count.';
+    const output = form.querySelector('output');
+    if (output) {
+      output.textContent = start.validity.valid && next > 0
+        ? `Resume at page ${next}. Earlier pages count toward book progress only.`
+        : 'Enter a last page below the total page count.';
+    }
   });
 
   panel.addEventListener('submit', event => {
@@ -294,25 +328,33 @@
     const data = new FormData(form);
     if (form.dataset.form === 'log') {
       const pages = Number(data.get('pages'));
+      const personal = data.get('credit') !== 'challenge';
+      (personal ? personalLogs : logs).set(selectedGoal, { pages, note: data.get('note') });
       const remaining = Math.max(0, goals[selectedGoal].target - pages);
-      logs.set(selectedGoal, { pages, note: data.get('note') });
-      notice = remaining ? `Saved · ${remaining} pages remaining today` : 'Saved · Daily goal met';
+      notice = personal ? `Saved privately · Page ${position(selectedGoal)} of ${goals[selectedGoal].total}`
+        : remaining ? `Saved · ${remaining} pages remaining today` : 'Saved · Daily goal met';
       show(back);
     } else if (form.dataset.form === 'join') {
-      application = { title: data.get('method') === 'library' ? sampleBook : data.get('title'), start: Number(data.get('start')) };
+      const method = data.get('method');
+      const book = method === 'library' ? sampleBook : method === 'new' ? data.get('title') : goals[Number(method)].book;
+      application = { title: book, start: Number(data.get('start')) };
       notice = 'Join request sent';
       show('Challenges');
+    } else if (form.dataset.form === 'personal') {
+      goals.push({ challenge: null, book: data.get('title'), total: Number(data.get('total')),
+        start: Number(data.get('start')), target: 0 });
+      libraryTab = 'Reading';
+      show('Library');
     } else {
       challengeName = data.get('title');
       if (form.dataset.form === 'create') {
         penalty = Number(data.get('amount')) || 0;
-        if (!goals.length) goals = [{ challenge: challengeName, book: sampleBook, start: 80, total: 240, target: 20 }];
+        if (findOwnerGoal() === -1) goals.push({ challenge: challengeName, book: sampleBook, start: 80, total: 240, target: 20, owner: true });
       }
       show(form.dataset.form === 'create' ? 'Challenge' : 'Manage');
     }
   });
 
-  layout.addEventListener('change', reset);
   scenario.addEventListener('change', reset);
   reset();
 </script>

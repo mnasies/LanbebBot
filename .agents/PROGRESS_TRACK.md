@@ -186,7 +186,10 @@
 - [x] Build a clickable sample for Today-first, Challenges-first, and Library-first navigation.
 - [x] Verify first visit, invite, single and multiple challenges, pending approval, and goal met in phone-width Chromium.
 - [x] Verify quick logging and editing, private sample notes, continuing at page 81, Library history, and the sample owner controls.
-- [ ] Review the prototype on a phone. Approve navigation, library scope, deletion eligibility, and note visibility before Phase 1.
+- [x] User approved Today first, book completion on Today, and personal-only reading.
+- [x] User approved archive and restore for all challenges and approved-member access to challenge notes. Personal entries stay private.
+- [x] Verify separate personal and challenge logs update one book position while only challenge logs update group credit.
+- [ ] Review the revised prototype on a phone before shipping the Phase 1 changes.
 
 Use the [prototype](../dev/mini-app/basic-features.html) with sample data. The feature branch starts from the migration UI revisions. The prototype has no database or Telegram integration.
 
