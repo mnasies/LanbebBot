@@ -1,17 +1,20 @@
-import { addDays, todayEAT } from '../core/date';
+import { addDays, isValidDateString, todayEAT } from '../core/date';
 import type { DbClient } from '../core/db';
 import { sanitizeText } from '../core/input';
 import {
-  addLibraryBook, LibraryError, listLibrary, readBookHistory, readPersonalEntry, writePersonalEntry, type LibraryBook,
+  addLibraryBook, LibraryError, listLibrary, listReadingHistoryChallenges, readBookHistory, readLibraryHistory,
+  readPersonalEntry, writePersonalEntry, type HistoryFilters, type LibraryBook,
 } from '../core/services/library';
 
 type LibraryRoute =
   | { kind: 'collection'; allow: 'GET, POST' }
+  | { kind: 'history'; allow: 'GET' }
   | { kind: 'book'; allow: 'GET'; bookId: number }
   | { kind: 'entry'; allow: 'GET, PUT'; bookId: number; date: string };
 
 export function libraryRoute(path: string): LibraryRoute | null {
   if (path === '/api/me/library') return { kind: 'collection', allow: 'GET, POST' };
+  if (path === '/api/me/library/history') return { kind: 'history', allow: 'GET' };
   const [, rawId, date] = /^\/api\/me\/library\/(\d+)(?:\/logs\/([^/]+))?$/.exec(path) ?? [];
   const bookId = Number(rawId);
   if (!Number.isSafeInteger(bookId) || bookId < 1) return null;
@@ -27,8 +30,16 @@ export function libraryBook(book: LibraryBook) {
 
 export async function runLibrary(
   db: DbClient, userId: number, route: LibraryRoute, method: string, body: Record<string, unknown> | null,
+  params: URLSearchParams,
 ) {
   try {
+    if (route.kind === 'history') {
+      const filters = historyFilters(params);
+      const [history, challenges] = await Promise.all([
+        readLibraryHistory(db, userId, filters), listReadingHistoryChallenges(db, userId),
+      ]);
+      return { status: 200, data: { ...history, challenges, today: todayEAT() } };
+    }
     if (route.kind === 'collection') {
       if (method === 'GET') return { status: 200, data: { books: (await listLibrary(db, userId)).map(libraryBook) } };
       const { title, author, totalPages, startingPage } = body ?? {};
@@ -69,4 +80,36 @@ export async function runLibrary(
       ? { status: 404, data: { error: error.code } }
       : { status: 400, data: { error: error.code, reasons: [error.message] } };
   }
+}
+
+function historyFilters(params: URLSearchParams): HistoryFilters {
+  function positiveId(value: string): number {
+    const id = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(id) || id < 1) {
+      throw new LibraryError('invalid_field', 'Select a valid book or challenge.');
+    }
+    return id;
+  }
+  const filters: HistoryFilters = {};
+  const book = params.get('book');
+  const challenge = params.get('challenge');
+  const from = params.get('from');
+  const to = params.get('to');
+  const before = params.get('before');
+  if (book !== null) filters.bookId = positiveId(book);
+  if (challenge !== null) filters.challenge = challenge === 'personal' ? challenge : positiveId(challenge);
+  if ((from !== null && !isValidDateString(from)) || (to !== null && !isValidDateString(to))
+    || (from && to && from > to)) {
+    throw new LibraryError('invalid_field', 'Choose a valid date range.');
+  }
+  if (from) filters.from = from;
+  if (to) filters.to = to;
+  if (before !== null) {
+    const [date, source, id, extra] = before.split(':');
+    if (!date || !isValidDateString(date) || (source !== '0' && source !== '1') || !id || extra !== undefined) {
+      throw new LibraryError('invalid_field', 'Invalid history page.');
+    }
+    filters.before = { date, source: Number(source), id: positiveId(id) };
+  }
+  return filters;
 }

@@ -1,41 +1,57 @@
 import type { MiniAppMemberDetails, MiniAppMemberProgress } from './contracts';
 import { button, element } from './dom.js';
 
-export function memberList({ members }: MiniAppMemberProgress, open: (id: number, name: string) => void): HTMLElement {
+function todayLabel(pages: number, target: number, active: boolean) {
+  if (active && target > 0) return `Today ${pages}/${target} pages`;
+  return pages ? `Today ${pages} pages recorded` : 'No reading goal today';
+}
+
+function sharedPosition(book: MiniAppMemberDetails['books'][number]) {
+  const position = Math.min(book.totalPages, (book.startingPage ?? 0) + book.pagesLogged);
+  const bar = element('progress');
+  bar.max = book.totalPages;
+  bar.value = position;
+  bar.setAttribute('aria-label', `${book.title}, challenge position ${position} of ${book.totalPages}`);
+  const text = element('p', 'detail-state', `Page ${position} of ${book.totalPages} · ${book.pagesLogged} pages credited`);
+  return [text, bar];
+}
+
+export function memberList({ members }: MiniAppMemberProgress, active: boolean, open: (id: number, name: string) => void): HTMLElement {
   if (!members.length) return element('p', 'notice', 'There are no approved members yet.');
   const list = element('div', 'challenge-list');
   for (const member of members) {
-    const row = button('', () => open(member.id, member.name), 'challenge-card');
-    row.append(
-      element('span', 'challenge-name', member.name),
-      element('span', 'challenge-meta', `Today ${member.todayPagesLogged}/${member.dailyTarget} pages`),
-    );
+    const row = element('article', 'reading-summary member-summary');
+    row.append(element('h3', undefined, member.name),
+      element('p', 'detail-state', todayLabel(member.todayPagesLogged, member.dailyTarget, active)));
+    if (active) {
+      for (const book of member.books) {
+        const group = element('div', 'member-book');
+        group.append(element('h4', undefined, book.title), ...sharedPosition(book));
+        row.append(group);
+      }
+    }
+    const reading = button('View reading', () => open(member.id, member.name), 'secondary-button');
+    reading.setAttribute('aria-label', `View reading for ${member.name}`);
+    row.append(reading);
     list.append(row);
   }
   return list;
 }
 
-export function memberDetails(data: MiniAppMemberDetails): DocumentFragment {
+export function memberDetails(data: MiniAppMemberDetails, active: boolean): DocumentFragment {
   const content = document.createDocumentFragment();
   content.append(
-    element('p', 'detail-state', `Today ${data.todayPagesLogged}/${data.dailyTarget} pages`),
+    element('p', 'detail-state', todayLabel(data.todayPagesLogged, data.dailyTarget, active)),
     element('h3', undefined, 'Committed books'),
   );
   if (!data.books.length) content.append(element('p', 'notice', 'No book commitments yet.'));
   for (const book of data.books) {
     const group = element('section', 'reading-summary');
-    const bar = element('progress');
-    bar.max = 100;
-    bar.value = book.percentComplete;
-    bar.setAttribute('aria-label', `${book.title} progress`);
-    const position = Math.min(book.totalPages, (book.startingPage ?? 0) + book.pagesLogged);
     group.append(
       element('h4', undefined, book.title),
-      element('p', 'detail-state', `${position}/${book.totalPages} pages · ${book.percentComplete}% challenge progress`),
-      bar,
+      ...sharedPosition(book),
       element('p', 'detail-state', `Pace: ${book.pagesPerDay} pages/day`),
     );
-    if (book.startingPage) group.append(element('p', 'detail-state', `${book.pagesLogged} pages credited to this challenge`));
     content.append(group);
   }
   content.append(element('h3', undefined, 'Recent reading logs'));

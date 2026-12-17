@@ -31,6 +31,7 @@ export interface MiniAppChallengeSummary {
 export type MiniAppChallengeAction = 'pause' | 'resume' | 'end' | 'archive' | 'restore' | 'close_enrollment' | 'open_enrollment';
 
 export interface MiniAppChallengeDetails extends MiniAppChallengeSummary {
+  applicationStatus?: 'declined';
   description: string | null;
   ownerName: string | null;
   startDate: string;
@@ -47,6 +48,7 @@ export interface MiniAppChallengeDetails extends MiniAppChallengeSummary {
 
 export interface MiniAppChallengeList {
   challenges: MiniAppChallengeSummary[];
+  declined?: Array<{ id: number; name: string }>;
 }
 
 export interface MiniAppPublicPage extends MiniAppChallengeList {
@@ -86,6 +88,20 @@ export interface MiniAppLibraryDetail {
   book: MiniAppLibraryBook;
   dates: [string, string, string];
   history: Array<MiniAppLogEntry & { date: string; challengeName: string | null }>;
+}
+
+export interface MiniAppLibraryHistory {
+  entries: Array<MiniAppLogEntry & {
+    date: string;
+    bookId: number;
+    title: string;
+    challengeId: number | null;
+    challengeName: string | null;
+    archivedOn: string | null;
+  }>;
+  challenges: Array<{ id: number; name: string; archivedOn: string | null }>;
+  next: string | null;
+  today: string;
 }
 
 export interface MiniAppPersonalEntry {
@@ -128,7 +144,8 @@ export interface MiniAppSavedLog {
 }
 
 export interface MiniAppMemberProgress {
-  members: Array<{ id: number; name: string; dailyTarget: number; todayPagesLogged: number }>;
+  members: Array<{ id: number; name: string; dailyTarget: number; todayPagesLogged: number; books: MiniAppMemberDetails['books'] }>;
+  hasNext: boolean;
 }
 
 export interface MiniAppMemberDetails {

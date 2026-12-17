@@ -120,7 +120,7 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
 
     if (library) {
       const body = request.method === 'GET' ? null : await readBody(request, maxFormRequestBytes);
-      const result = await runLibrary(options.db, user.id, library, request.method, body);
+      const result = await runLibrary(options.db, user.id, library, request.method, body, searchParams);
       return json(result.data, result.status);
     }
 
@@ -131,7 +131,11 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     }
 
     if (member) {
-      const result = await memberProgress(options.db, user.id, member);
+      const page = searchParams.get('page') ?? '0';
+      if (!/^\d+$/.test(page) || !Number.isSafeInteger(Number(page) * 8)) {
+        return json({ error: 'invalid_page' }, 400);
+      }
+      const result = await memberProgress(options.db, user.id, member, Number(page));
       return result ? json(result) : json({ error: 'not_found' }, 404);
     }
 

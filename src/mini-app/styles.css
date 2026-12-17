@@ -298,6 +298,44 @@ button:disabled { opacity: 0.52; cursor: default; }
 .notice:empty { display: none; }
 .log-confirmation p { margin-top: 0.35rem; }
 
+.library-sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.2rem;
+  margin-top: 0.65rem;
+  padding: 0.2rem;
+  border-radius: 0.7rem;
+  background: var(--surface);
+}
+.library-sections button {
+  min-height: 2.75rem;
+  border: 0;
+  border-radius: 0.55rem;
+  background: transparent;
+  color: var(--muted);
+}
+.library-sections [aria-pressed="true"] { background: var(--tint); color: var(--accent); }
+.library-book progress { grid-column: 1; }
+.history-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+.history-filters input { max-width: 100%; }
+.history-book-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 650;
+  color: var(--accent);
+  text-align: left;
+}
+.history-book-link + p, .history-book-link + p + p { margin-top: 0.1rem; }
+.member-book { margin-top: 0.65rem; padding-top: 0.55rem; border-top: 1px solid var(--line); }
+.member-summary button { margin-top: 0.65rem; }
+.member-book p { margin-top: 0.15rem; }
+
 .request-card, .reading-summary { margin-top: 0.5rem; }
 .reading-summary h4 { font-size: 0.94rem; }
 .reading-summary p { margin-top: 0.25rem; }

@@ -35,9 +35,12 @@ function summary(challenge: Challenge, role: ChallengeRole): MiniAppChallengeSum
 }
 
 export async function myChallenges(db: DbClient, viewerId: number): Promise<MiniAppChallengeList> {
-  const challenges = await listChallengesForUser(db, viewerId);
+  const challenges = await listChallengesForUser(db, viewerId, true);
   return {
-    challenges: challenges.map((item) => summary(item, roleFor(item, viewerId, item.membership_status))),
+    challenges: challenges.filter((item) => item.membership_status !== 'rejected')
+      .map((item) => summary(item, roleFor(item, viewerId, item.membership_status))),
+    declined: challenges.filter((item) => item.membership_status === 'rejected')
+      .map((item) => ({ id: item.id, name: item.name })),
   };
 }
 
@@ -68,6 +71,7 @@ async function toDetails(
   ]);
   return {
     ...summary(challenge, role),
+    ...(membership?.status === 'rejected' ? { applicationStatus: 'declined' as const } : {}),
     description: challenge.description,
     ownerName: owner ? (owner.username ? `@${owner.username}` : owner.first_name) : null,
     startDate: challenge.start_date,

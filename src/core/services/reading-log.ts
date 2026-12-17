@@ -27,7 +27,7 @@ import type {
   ReadingLog,
   User,
 } from '../types';
-import { commitmentApplies, dailyReadingTarget } from './reading-target';
+import { commitmentApplies, commitmentTarget, dailyReadingTarget } from './reading-target';
 import { getChallengeRules } from './challenge';
 import { canReviewRequests } from './challenge-management';
 import { validateCommitments } from './commitment';
@@ -68,6 +68,7 @@ export interface MemberProgressSummary {
   dailyTarget: number;
   totalPagesLogged: number;
   todayPagesLogged: number;
+  activeBooks: BookProgress[];
 }
 
 export interface BookProgress {
@@ -263,9 +264,14 @@ export async function setInitialCommitmentsForApprovedMember(
 
 export async function listChallengeMembersProgress(
   db: DbClient,
-  challengeId: number
+  challengeId: number,
+  page?: { limit: number; offset: number },
 ): Promise<MemberProgressSummary[]> {
-  const [memberships, challenge] = await Promise.all([listByChallenge(db, challengeId, 'approved'), getChallengeById(db, challengeId)]);
+  const members = page ? db.all<Membership>(
+    `SELECT * FROM memberships WHERE challenge_id = ? AND status = 'approved'
+     ORDER BY created_at, id LIMIT ? OFFSET ?`, [challengeId, page.limit, page.offset],
+  ) : listByChallenge(db, challengeId, 'approved');
+  const [memberships, challenge] = await Promise.all([members, getChallengeById(db, challengeId)]);
   if (!challenge) return [];
   const today = todayEAT();
   const result: MemberProgressSummary[] = [];
@@ -274,16 +280,18 @@ export async function listChallengeMembersProgress(
     const user = await findUserById(db, membership.user_id);
     if (!user) continue;
 
-    const commitments = await listCommitmentsByMembership(db, membership.id, true);
-    const dailyTarget = await dailyReadingTarget(db, membership.id, commitments, today, challenge.penalty_birr);
-
-    const [commitmentTotals, todayLogs] = await Promise.all([
-      Promise.all(commitments.map((c) => sumPagesByCommitment(db, c.id))),
-      getByMembershipAndDate(db, membership.id, today),
-    ]);
-
-    const totalPagesLogged = commitmentTotals.reduce((sum, n) => sum + n, 0);
-    const todayPagesLogged = todayLogs.reduce((sum, l) => sum + l.pages_read, 0);
+    const commitments = await db.all<Commitment & { total: number; earlier: number; today: number }>(
+      `SELECT b.*, COALESCE(SUM(l.pages_read), 0) AS total,
+          COALESCE(SUM(CASE WHEN l.log_date < ? THEN l.pages_read ELSE 0 END), 0) AS earlier,
+          COALESCE(SUM(CASE WHEN l.log_date = ? THEN l.pages_read ELSE 0 END), 0) AS today
+       FROM commitments b LEFT JOIN reading_logs l ON l.commitment_id = b.id AND l.membership_id = b.membership_id
+       WHERE b.membership_id = ? GROUP BY b.id ORDER BY b.id`,
+      [today, today, membership.id],
+    );
+    const dailyTarget = commitments.reduce((sum, book) =>
+      sum + commitmentTarget(book, book.earlier, today, challenge.penalty_birr), 0);
+    const totalPagesLogged = commitments.reduce((sum, book) => sum + book.total, 0);
+    const todayPagesLogged = commitments.reduce((sum, book) => sum + book.today, 0);
 
     result.push({
       membership,
@@ -292,10 +300,22 @@ export async function listChallengeMembersProgress(
       dailyTarget,
       totalPagesLogged,
       todayPagesLogged,
+      activeBooks: commitments.filter((book) => commitmentApplies(book, today))
+        .map((book) => calculateBookProgress(book, book.total)),
     });
   }
 
   return result;
+}
+
+function calculateBookProgress(commitment: Commitment, totalPagesLogged: number): BookProgress {
+  return {
+    commitment,
+    totalPagesLogged,
+    percentComplete: Math.min(100, Math.round(
+      (commitment.starting_page + totalPagesLogged) / commitment.total_pages * 100,
+    )),
+  };
 }
 
 export async function getMemberReadingDetails(
@@ -329,18 +349,7 @@ export async function getMemberReadingDetails(
 
   const todayPagesLogged = todayLogs.reduce((sum, l) => sum + l.pages_read, 0);
 
-  const bookProgress: BookProgress[] = commitments.map((commitment, idx) => {
-    const totalPagesLogged = commitmentTotals[idx] ?? 0;
-    const percentComplete = Math.min(
-      100,
-      Math.round(((commitment.starting_page + totalPagesLogged) / commitment.total_pages) * 100)
-    );
-    return {
-      commitment,
-      totalPagesLogged,
-      percentComplete,
-    };
-  });
+  const bookProgress = commitments.map((book, index) => calculateBookProgress(book, commitmentTotals[index] ?? 0));
 
   const recentLogs: MemberReadingLogView[] = logs.map((log) => ({
     log,

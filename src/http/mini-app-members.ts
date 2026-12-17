@@ -1,7 +1,16 @@
 import { formatUserLabel } from '../bot/format';
 import type { DbClient } from '../core/db';
 import { findByChallengeAndUser } from '../core/models/membership';
-import { getMemberReadingDetails, listChallengeMembersProgress } from '../core/services/reading-log';
+import { getMemberReadingDetails, listChallengeMembersProgress, type BookProgress } from '../core/services/reading-log';
+
+function memberBook(book: BookProgress) {
+  return {
+    title: book.commitment.book_title, totalPages: book.commitment.total_pages,
+    pagesPerDay: book.commitment.pages_per_day,
+    pagesLogged: book.totalPagesLogged, percentComplete: book.percentComplete,
+    ...(book.commitment.starting_page > 0 ? { startingPage: book.commitment.starting_page } : {}),
+  };
+}
 
 export function memberRoute(path: string): { challengeId: number; membershipId?: number } | null {
   const [, challenge, member] = /^\/api\/challenges\/(\d+)\/members(?:\/(\d+))?$/.exec(path) ?? [];
@@ -14,14 +23,17 @@ export function memberRoute(path: string): { challengeId: number; membershipId?:
 
 export async function memberProgress(
   db: DbClient, userId: number, { challengeId, membershipId }: NonNullable<ReturnType<typeof memberRoute>>,
+  page: number,
 ) {
   const viewer = await findByChallengeAndUser(db, challengeId, userId);
   if (viewer?.status !== 'approved') return null;
   if (membershipId === undefined) {
-    const items = await listChallengeMembersProgress(db, challengeId);
-    return { members: items.map((item) => ({
+    const size = 8;
+    const items = await listChallengeMembersProgress(db, challengeId, { limit: size + 1, offset: page * size });
+    return { hasNext: items.length > size, members: items.slice(0, size).map((item) => ({
       id: item.membership.id, name: formatUserLabel(item.user),
       dailyTarget: item.dailyTarget, todayPagesLogged: item.todayPagesLogged,
+      books: item.activeBooks.map(memberBook),
     })) };
   }
 
@@ -31,12 +43,7 @@ export async function memberProgress(
     name: formatUserLabel(item.user),
     dailyTarget: item.dailyTarget,
     todayPagesLogged: item.todayPagesLogged,
-    books: item.bookProgress.map((book) => ({
-      title: book.commitment.book_title, totalPages: book.commitment.total_pages,
-      pagesPerDay: book.commitment.pages_per_day,
-      pagesLogged: book.totalPagesLogged, percentComplete: book.percentComplete,
-      ...(book.commitment.starting_page > 0 ? { startingPage: book.commitment.starting_page } : {}),
-    })),
+    books: item.bookProgress.map(memberBook),
     recentLogs: item.recentLogs.map(({ log, bookTitle }) => ({
       bookTitle, date: log.log_date, pagesRead: log.pages_read, note: log.note,
     })),

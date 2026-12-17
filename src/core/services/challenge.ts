@@ -192,15 +192,16 @@ export async function getChallengeDetails(
 
 export async function listChallengesForUser(
   db: DbClient,
-  userId: number
+  userId: number,
+  includeDeclined = false,
 ): Promise<Array<Challenge & { membership_status: MembershipStatus | null }>> {
   return db.all(
     `SELECT c.*, m.status AS membership_status
      FROM challenges c
      LEFT JOIN memberships m ON m.challenge_id = c.id AND m.user_id = ?
-     WHERE c.owner_id = ? OR m.status IN ('approved', 'pending')
+     WHERE c.owner_id = ? OR m.status IN ('approved', 'pending') OR (? AND m.status = 'rejected')
      ORDER BY c.created_at DESC, c.id DESC`,
-    [userId, userId]
+    [userId, userId, Number(includeDeclined)]
   );
 }
 

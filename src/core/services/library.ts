@@ -60,6 +60,74 @@ export async function readBookHistory(db: DbClient, userId: number, bookId: numb
   return { book, history };
 }
 
+export type HistoryFilters = {
+  bookId?: number;
+  challenge?: number | 'personal';
+  from?: string;
+  to?: string;
+  before?: { date: string; source: number; id: number };
+};
+
+type HistoryRow = LibraryEntry & {
+  id: number;
+  source: number;
+  date: string;
+  book_id: number;
+  title: string;
+  challenge_id: number | null;
+  challenge_name: string | null;
+  archived_on: string | null;
+};
+
+export async function readLibraryHistory(db: DbClient, userId: number, filters: HistoryFilters) {
+  const pageSize = 20;
+  const bookId = filters.bookId ?? null;
+  const from = filters.from ?? '0100-01-01';
+  const to = filters.to ?? '9999-12-31';
+  const challenge = filters.challenge ?? null;
+  const cursor = filters.before;
+  const rows = await db.all<HistoryRow>(
+    `WITH entries AS (
+       SELECT l.id, 0 AS source, l.log_date AS date, b.id AS book_id, b.title,
+         l.pages_read, l.note, NULL AS challenge_id, NULL AS challenge_name, NULL AS archived_on
+       FROM library_books b JOIN personal_reading_logs l ON l.book_id = b.id
+       WHERE b.user_id = ? AND (? IS NULL OR b.id = ?) AND l.log_date BETWEEN ? AND ?
+         AND (? IS NULL OR ? = 'personal')
+       UNION ALL
+       SELECT l.id, 1, l.log_date, b.id, b.title, l.pages_read, l.note, c.id, c.name, c.archived_on
+       FROM memberships m JOIN challenges c ON c.id = m.challenge_id
+       JOIN reading_logs l ON l.membership_id = m.id
+       JOIN commitments k ON k.id = l.commitment_id AND k.membership_id = m.id
+       JOIN library_books b ON b.id = k.library_book_id AND b.user_id = m.user_id
+       WHERE m.user_id = ? AND (? IS NULL OR b.id = ?) AND l.log_date BETWEEN ? AND ?
+         AND (? IS NULL OR c.id = ?)
+     )
+     SELECT * FROM entries WHERE (? IS NULL OR (date, source, id) < (?, ?, ?))
+     ORDER BY date DESC, source DESC, id DESC LIMIT ?`,
+    [userId, bookId, bookId, from, to, challenge, challenge,
+      userId, bookId, bookId, from, to, challenge, challenge,
+      cursor?.date ?? null, cursor?.date ?? null, cursor?.source ?? null, cursor?.id ?? null, pageSize + 1],
+  );
+  const items = rows.slice(0, pageSize);
+  const last = items.at(-1);
+  return {
+    entries: items.map((row) => ({
+      date: row.date, bookId: row.book_id, title: row.title, pagesRead: row.pages_read, note: row.note,
+      challengeId: row.challenge_id, challengeName: row.challenge_name, archivedOn: row.archived_on,
+    })),
+    next: rows.length > pageSize && last ? `${last.date}:${last.source}:${last.id}` : null,
+  };
+}
+
+export function listReadingHistoryChallenges(db: DbClient, userId: number) {
+  return db.all<{ id: number; name: string; archivedOn: string | null }>(
+    `SELECT c.id, c.name, c.archived_on AS archivedOn
+     FROM memberships m JOIN challenges c ON c.id = m.challenge_id
+     WHERE m.user_id = ? AND EXISTS (SELECT 1 FROM reading_logs l WHERE l.membership_id = m.id)
+     ORDER BY c.name COLLATE NOCASE, c.id`, [userId],
+  );
+}
+
 function checkDate(date: string) {
   if (!isValidDateString(date) || date > todayEAT()) {
     throw new LibraryError('invalid_field', 'Choose a valid date on or before today in EAT.');
