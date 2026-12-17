@@ -4,9 +4,9 @@ import type {
   MiniAppLogEntry, MiniAppReadingChallenges, MiniAppReadingOptions, MiniAppSavedLog, MiniAppToday,
   MiniAppMemberDetails, MiniAppMemberProgress,
   MiniAppBalances, MiniAppChallengeBalance,
-  MiniAppChallengeAction,
+  MiniAppChallengeAction, MiniAppLibraryBook, MiniAppLibraryDetail, MiniAppPersonalEntry,
 } from './contracts';
-import { booksForm, challengeDetailsForm, challengeForm } from './challenge-forms.js';
+import { booksForm, challengeDetailsForm, challengeForm, personalBookForm } from './challenge-forms.js';
 import { button, element } from './dom.js';
 import { readingForm } from './logging.js';
 import { todayContent } from './today.js';
@@ -96,6 +96,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
   const panel = document.querySelector<HTMLElement>('#challenge-panel')!;
   const mineTab = document.querySelector<HTMLButtonElement>('#my-challenges')!;
   const todayTab = document.querySelector<HTMLButtonElement>('#today-tab')!;
+  const libraryTab = document.querySelector<HTMLButtonElement>('#library-tab')!;
   let currentRequest = 0;
   area.hidden = false;
 
@@ -116,9 +117,10 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     });
   }
 
-  function select(tab?: 'mine' | 'today') {
+  function select(tab?: 'mine' | 'today' | 'library') {
     mineTab.setAttribute('aria-pressed', String(tab === 'mine'));
     todayTab.setAttribute('aria-pressed', String(tab === 'today'));
+    libraryTab.setAttribute('aria-pressed', String(tab === 'library'));
   }
 
   function page(title: string, back?: () => void) {
@@ -195,13 +197,15 @@ export function showChallenges(token: string, closeApp?: () => void): void {
 
   function showBooks(item: MiniAppChallengeDetails, back: () => void, after: () => void, invite?: string) {
     const joining = item.role === 'visitor';
-    const { form, values } = booksForm();
-    showForm(joining ? 'Request to join' : 'Set up your books', back, form, joining ? 'Send join request' : 'Save books',
-      () => post(`/api/challenges/${item.id}/${joining ? 'join-requests' : 'commitments'}`, {
-        books: values(), inviteToken: invite,
-      }),
-      after,
-      () => showMine('The save couldn’t be confirmed. Check your challenge before trying again.'));
+    void show('Choose books', () => request<{ books: MiniAppLibraryBook[] }>('/api/me/library'), ({ books }) => {
+      const { form, values } = booksForm(books);
+      showForm(joining ? 'Request to join' : 'Set up your books', back, form, joining ? 'Send join request' : 'Save books',
+        () => post(`/api/challenges/${item.id}/${joining ? 'join-requests' : 'commitments'}`, {
+          books: values(), inviteToken: invite,
+        }),
+        after,
+        () => showMine('The save couldn’t be confirmed. Check your challenge before trying again.'));
+    }, back);
   }
 
   function inviteAction(id: number) {
@@ -242,7 +246,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
         const books = element('ul', 'rules');
         for (const book of item.books) {
           books.append(element('li', undefined,
-            `${book.bookTitle}${book.bookAuthor ? ` by ${book.bookAuthor}` : ''} · ${book.totalPages} pages · ${book.pagesPerDay}/day`));
+            `${book.bookTitle}${book.bookAuthor ? ` by ${book.bookAuthor}` : ''} · ${book.totalPages} pages · ${book.pagesPerDay}/day${book.startingPage ? ` · Starts at page ${book.startingPage + 1}` : ''}`));
         }
         const controls = element('div', 'form-actions');
         async function decide(decision: 'approved' | 'rejected') {
@@ -350,6 +354,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     }
     if ((item.role === 'owner' || item.role === 'member') && item.reviewingApplications && !item.needsInitialBooks) {
       panel.append(button('Log reading', () => showReading(item, reload), 'primary-button'));
+      if (item.penaltyBirr === 0) panel.append(button('Switch a book', () => showSwitchBooks(item, reload), 'secondary-button'));
     }
     if (item.role === 'owner' || item.role === 'member') {
       panel.append(button('Members & Reading', () => showMembers(item.id, item.name, reload), 'secondary-button'));
@@ -372,6 +377,110 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     }, back);
   }
 
+  function showSwitchBooks(item: MiniAppChallengeDetails, back: () => void, notice?: string) {
+    const root = `/api/challenges/${item.id}`;
+    const refresh = (message?: string) => showSwitchBooks(item, back, message);
+    void show('Switch a challenge book', () => request<MiniAppReadingOptions>(root + '/my-commitments'), ({ books }) => {
+      if (notice) panel.append(element('p', 'notice', notice));
+      const eligible = books.filter((book) => book.canReplace);
+      if (!eligible.length) {
+        panel.append(element('p', 'notice', 'There are no books available to switch today.'));
+        return;
+      }
+      panel.append(element('p', 'detail-state', 'The replacement starts tomorrow in East Africa Time. Your earlier entries stay in history.'));
+      for (const book of eligible) {
+        panel.append(button(book.title, () => {
+          void show('Choose a replacement', () => request<{ books: MiniAppLibraryBook[] }>('/api/me/library'), (library) => {
+            const { form, values } = booksForm(library.books.filter((item) => item.id !== book.libraryBookId), true);
+            showForm('Replace ' + book.title, refresh, form, 'Schedule replacement',
+              () => post<{ effectiveOn: string }>(root + '/replace-book', { commitmentId: book.id, book: values()[0] }),
+              ({ effectiveOn }) => refresh(`Replacement starts ${effectiveOn} (EAT).`),
+              () => refresh('Check the current challenge books before retrying.'));
+          }, refresh);
+        }, 'challenge-card'));
+      }
+    }, back);
+  }
+
+  function showLibrary() {
+    select('library');
+    void show('Library', () => request<{ books: MiniAppLibraryBook[] }>('/api/me/library'), ({ books }) => {
+      panel.append(button('Add a personal book', () => showAddBook(showLibrary), 'primary-button'));
+      if (!books.length) panel.append(element('p', 'notice', 'Add a book to track your reading.'));
+      for (const [label, items] of [
+        ['Reading', books.filter((book) => book.position < book.totalPages)],
+        ['Completed', books.filter((book) => book.position >= book.totalPages)],
+      ] as const) {
+        if (!items.length) continue;
+        const list = element('div', 'challenge-list');
+        for (const book of items) {
+          const card = button('', () => showLibraryBook(book.id, showLibrary), 'challenge-card');
+          card.append(element('span', 'challenge-name', book.title),
+            element('span', 'challenge-meta', [book.author, `Page ${book.position} of ${book.totalPages}`].filter(Boolean).join(' · ')));
+          list.append(card);
+        }
+        panel.append(element('h3', undefined, label), list);
+      }
+    });
+  }
+
+  function showAddBook(back: () => void) {
+    const { form, values } = personalBookForm();
+    showForm('Add a personal book', back, form, 'Add book',
+      () => post<{ book: MiniAppLibraryBook }>('/api/me/library', values()),
+      ({ book }) => showLibraryBook(book.id, back),
+      showLibrary);
+  }
+
+  function showLibraryBook(id: number, back: () => void) {
+    const self = () => showLibraryBook(id, back);
+    void show('Book', () => request<MiniAppLibraryDetail>(`/api/me/library/${id}`), ({ book, history }, heading) => {
+      heading.textContent = book.title;
+      if (book.author) panel.append(element('p', 'detail-state', book.author));
+      const progress = element('progress');
+      progress.value = book.position;
+      progress.max = book.totalPages;
+      progress.setAttribute('aria-label', 'Book completion');
+      const summary = element('div', 'reading-summary');
+      summary.append(element('p', 'book-position', `Page ${book.position} of ${book.totalPages}`), progress);
+      panel.append(summary, button('Log privately', () => showPersonalReading(book.id, self), 'primary-button'),
+        element('h3', undefined, 'Reading history'));
+      if (!history.length) panel.append(element('p', 'detail-state', 'No entries yet.'));
+      for (const entry of history) {
+        const row = element('article', 'reading-summary');
+        row.append(element('h4', undefined, `${entry.pagesRead} pages · ${entry.date} (EAT)`),
+          element('p', 'detail-state', entry.challengeName ?? 'Personal reading'));
+        if (entry.note) row.append(element('p', 'notice', entry.note));
+        panel.append(row);
+      }
+      panel.append(element('p', 'detail-state', 'If the edition page count is wrong, add the correct edition to keep its progress separate.'));
+    }, back);
+  }
+
+  function showPersonalReading(id: number, back: () => void, date?: string) {
+    const root = `/api/me/library/${id}`;
+    void show('Personal reading', () => request<MiniAppLibraryDetail>(root), ({ book, dates }) => {
+      const viewId = currentRequest;
+      const path = (logDate: string) => `${root}/logs/${logDate}`;
+      panel.append(readingForm({
+        name: book.title, firstDate: '0100-01-01', lastDate: dates[0], dates,
+        books: [{ id, title: book.title, pagesPerDay: 0 }],
+      }, {
+        load: (_, logDate) => request<MiniAppPersonalEntry>(path(logDate)),
+        save: (_, logDate, entry) => request<{ book: MiniAppLibraryBook }>(path(logDate), {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry),
+        }),
+        errorText: (error) => requestMessages(error).join(' '),
+        saved: ({ book: saved }) => {
+          if (viewId !== currentRequest) return;
+          page('Personal log saved', back);
+          panel.append(element('p', 'notice', `Page ${saved.position} of ${saved.totalPages}.`),
+            button('Done', back, 'primary-button'));
+        },
+      }, id, date, true));
+    }, back);
+  }
+
   function showToday() {
     select('today');
     void show('Today', () => request<MiniAppToday>('/api/me/today'), (view) => {
@@ -381,6 +490,8 @@ export function showChallenges(token: string, closeApp?: () => void): void {
         history: showLogSelection,
         browse: () => showBrowse(0, showToday),
         create: () => showCreate(showToday),
+        addBook: () => showAddBook(showToday),
+        personal: (id) => showPersonalReading(id, showToday),
       }));
     });
   }
@@ -490,6 +601,11 @@ export function showChallenges(token: string, closeApp?: () => void): void {
         return;
       }
 
+      const selected = options.books.find((book) => book.id === bookId) ?? (options.books.length === 1 ? options.books[0] : undefined);
+      if (selected?.libraryBookId != null) {
+        const libraryBookId = selected.libraryBookId;
+        panel.append(button('Log privately instead', () => showPersonalReading(libraryBookId, () => showReading(item, back, bookId, logDate), logDate), 'secondary-button'));
+      }
       const logPath = (book: number, date: string) => `${root}/logs/${book}/${date}`;
       panel.append(readingForm(options, {
         load: (book, date) => request<{ entry: MiniAppLogEntry | null }>(logPath(book, date)),
@@ -515,6 +631,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
 
   mineTab.addEventListener('click', () => showMine());
   todayTab.addEventListener('click', showToday);
+  libraryTab.addEventListener('click', showLibrary);
   const invite = new URLSearchParams(window.location.hash.slice(1).replace('?', '&')).get('invite');
   function showInvite(token: string) {
     select();

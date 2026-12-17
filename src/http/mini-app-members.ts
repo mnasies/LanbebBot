@@ -35,6 +35,7 @@ export async function memberProgress(
       title: book.commitment.book_title, totalPages: book.commitment.total_pages,
       pagesPerDay: book.commitment.pages_per_day,
       pagesLogged: book.totalPagesLogged, percentComplete: book.percentComplete,
+      ...(book.commitment.starting_page > 0 ? { startingPage: book.commitment.starting_page } : {}),
     })),
     recentLogs: item.recentLogs.map(({ log, bookTitle }) => ({
       bookTitle, date: log.log_date, pagesRead: log.pages_read, note: log.note,

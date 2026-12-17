@@ -28,12 +28,14 @@ export function memberDetails(data: MiniAppMemberDetails): DocumentFragment {
     bar.max = 100;
     bar.value = book.percentComplete;
     bar.setAttribute('aria-label', `${book.title} progress`);
+    const position = Math.min(book.totalPages, (book.startingPage ?? 0) + book.pagesLogged);
     group.append(
       element('h4', undefined, book.title),
-      element('p', 'detail-state', `${book.pagesLogged}/${book.totalPages} pages · ${book.percentComplete}% complete`),
+      element('p', 'detail-state', `${position}/${book.totalPages} pages · ${book.percentComplete}% challenge progress`),
       bar,
       element('p', 'detail-state', `Pace: ${book.pagesPerDay} pages/day`),
     );
+    if (book.startingPage) group.append(element('p', 'detail-state', `${book.pagesLogged} pages credited to this challenge`));
     content.append(group);
   }
   content.append(element('h3', undefined, 'Recent reading logs'));

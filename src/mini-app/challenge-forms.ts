@@ -1,5 +1,5 @@
 import { button, element } from './dom.js';
-import type { MiniAppChallengeDetails } from './contracts';
+import type { MiniAppChallengeDetails, MiniAppLibraryBook } from './contracts';
 
 function label(text: string, control: HTMLElement) {
   const node = element('label', 'form-field', text);
@@ -117,7 +117,45 @@ export function challengeForm() {
   };
 }
 
-export function booksForm() {
+export function personalBookForm() {
+  const form = formShell();
+  form.append(
+    field('Title', 'bookTitle', { maxLength: 150 }),
+    field('Author (optional)', 'bookAuthor', { maxLength: 100, optional: true }),
+    field('Total pages', 'totalPages', { type: 'number', min: 1, max: 50_000 }),
+    field('Last page finished', 'startingPage', { type: 'number', min: 0, value: '0' }),
+  );
+  showStartingPage(form);
+  return {
+    form,
+    values() {
+      const data = new FormData(form);
+      return {
+        title: data.get('bookTitle'), author: data.get('bookAuthor') || null,
+        totalPages: Number(data.get('totalPages')), startingPage: Number(data.get('startingPage')),
+      };
+    },
+  };
+}
+
+function showStartingPage(group: HTMLElement) {
+  const total = group.querySelector<HTMLInputElement>('[name="totalPages"]')!;
+  const start = group.querySelector<HTMLInputElement>('[name="startingPage"]')!;
+  const next = element('p', 'detail-state');
+  next.setAttribute('aria-live', 'polite');
+  function update() {
+    start.max = total.valueAsNumber > 0 ? String(total.valueAsNumber - 1) : '';
+    next.textContent = start.validity.valid && Number.isInteger(start.valueAsNumber)
+      ? `Start at page ${start.valueAsNumber + 1}.`
+      : 'Enter a last page finished below the total.';
+  }
+  group.addEventListener('input', update);
+  group.addEventListener('change', update);
+  group.append(next);
+  update();
+}
+
+export function booksForm(library: MiniAppLibraryBook[], single = false) {
   const form = formShell();
   const books = element('div', 'book-fields');
   const controls = element('div', 'form-actions');
@@ -127,18 +165,44 @@ export function booksForm() {
   }, 'secondary-button');
   function addBook() {
     const group = element('fieldset');
+    const source = element('select');
+    source.name = 'libraryBookId';
+    source.append(new Option('Add a new book', ''));
+    for (const book of library) {
+      if (book.position < book.totalPages) source.append(new Option(
+        [book.title, book.author, `${book.totalPages} pages`].filter(Boolean).join(' · '), String(book.id),
+      ));
+    }
+    const title = field('Book title', 'bookTitle', { maxLength: 150 });
+    const author = field('Author (optional)', 'bookAuthor', { maxLength: 100, optional: true });
+    const total = field('Total pages', 'totalPages', { type: 'number', min: 1, max: 50_000 });
+    const start = field('Last page finished', 'startingPage', { type: 'number', min: 0, value: '0' });
+    const titleInput = title.querySelector('input')!;
+    const authorInput = author.querySelector('input')!;
+    const totalInput = total.querySelector('input')!;
+    const startInput = start.querySelector('input')!;
+    source.addEventListener('change', () => {
+      const book = library.find((item) => String(item.id) === source.value);
+      titleInput.readOnly = authorInput.readOnly = totalInput.readOnly = Boolean(book);
+      titleInput.value = book?.title ?? '';
+      authorInput.value = book?.author ?? '';
+      totalInput.value = book ? String(book.totalPages) : '';
+      startInput.value = String(book?.position ?? 0);
+    });
     group.append(
-      element('legend', undefined, `Book ${books.childElementCount + 1}`),
-      field('Book title', 'bookTitle', { maxLength: 150 }),
-      field('Author (optional)', 'bookAuthor', { maxLength: 100, optional: true }),
-      field('Total pages', 'totalPages', { type: 'number', min: 1, max: 50_000 }),
+      element('legend', undefined, single ? 'Replacement book' : `Book ${books.childElementCount + 1}`),
+      label('Book source', source), title, author, total, start,
       field('Pages per day', 'pagesPerDay', { type: 'number', min: 1, max: 10_000 }),
     );
+    showStartingPage(group);
     books.append(group);
     remove.disabled = books.childElementCount === 1;
   }
-  controls.append(button('Add another book', addBook, 'secondary-button'), remove);
-  form.append(books, controls);
+  form.append(books);
+  if (!single) {
+    controls.append(button('Add another book', addBook, 'secondary-button'), remove);
+    form.append(controls);
+  }
   addBook();
   return {
     form,
@@ -147,9 +211,13 @@ export function booksForm() {
       const authors = data.getAll('bookAuthor');
       const totals = data.getAll('totalPages');
       const daily = data.getAll('pagesPerDay');
+      const sources = data.getAll('libraryBookId');
+      const starts = data.getAll('startingPage');
       return data.getAll('bookTitle').map((bookTitle, index) => ({
         bookTitle, bookAuthor: authors[index] || null,
         totalPages: Number(totals[index]), pagesPerDay: Number(daily[index]),
+        libraryBookId: sources[index] ? Number(sources[index]) : undefined,
+        startingPage: Number(starts[index]),
       }));
     },
   };

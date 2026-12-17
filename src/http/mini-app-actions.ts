@@ -1,5 +1,5 @@
 import { notifyJoinDecision, notifyJoinRequest, type TelegramJoinApi } from '../bot/join-notifications';
-import { isValidDateString } from '../core/date';
+import { isValidDateString, todayEAT } from '../core/date';
 import type { DbClient } from '../core/db';
 import { sanitizeText } from '../core/input';
 import { getById as getChallengeById } from '../core/models/challenge';
@@ -9,12 +9,14 @@ import { findById as findUserById } from '../core/models/user';
 import { createChallenge, createInviteLink, minimumRules } from '../core/services/challenge';
 import { canEnroll, changeChallengeActivity, ChallengeManagementError, updateChallengeDetails, type ChallengeAction } from '../core/services/challenge-management';
 import { JoinReviewError, reviewJoinRequest, submitJoinRequest } from '../core/services/commitment';
-import { setInitialCommitmentsForApprovedMember } from '../core/services/reading-log';
+import { replaceChallengeBook } from '../core/services/book-replacement';
+import { getLibraryBook, LibraryError } from '../core/services/library';
+import { ReadingLogError, setInitialCommitmentsForApprovedMember } from '../core/services/reading-log';
 import type { User } from '../core/types';
 
 export type Action =
   | { kind: 'create' }
-  | { kind: 'edit' | 'activity'; challengeId: number }
+  | { kind: 'edit' | 'activity' | 'replace'; challengeId: number }
   | { kind: 'invite' | 'join' | 'queue' | 'setup'; challengeId: number }
   | { kind: 'decision'; challengeId: number; membershipId: number };
 
@@ -45,20 +47,34 @@ function cleanDescription(value: string | null | undefined) {
   return value ? sanitizeText(value) || null : null;
 }
 
-function readBooks(value: unknown): CommitmentInput[] | null {
-  if (!Array.isArray(value)) return null;
+async function readBooks(db: DbClient, userId: number, value: unknown): Promise<CommitmentInput[] | null> {
+  if (!Array.isArray(value) || value.length > 50) return null;
   const books: CommitmentInput[] = [];
+  const selected = new Set<number>();
   for (const item of value) {
-    if (
-      !item || typeof item.bookTitle !== 'string'
-      || (item.bookAuthor != null && typeof item.bookAuthor !== 'string')
-      || typeof item.totalPages !== 'number' || typeof item.pagesPerDay !== 'number'
-    ) return null;
+    if (!item || typeof item.pagesPerDay !== 'number') return null;
+    const { libraryBookId, startingPage } = item;
+    let existing;
+    if (libraryBookId !== undefined) {
+      if (!validInteger(libraryBookId, 1, Number.MAX_SAFE_INTEGER) || selected.has(libraryBookId)) return null;
+      try {
+        existing = await getLibraryBook(db, userId, libraryBookId);
+      } catch (error) {
+        if (error instanceof LibraryError && error.code === 'not_found') return null;
+        throw error;
+      }
+      selected.add(libraryBookId);
+    } else if (typeof item.bookTitle !== 'string' || (item.bookAuthor != null && typeof item.bookAuthor !== 'string')
+      || typeof item.totalPages !== 'number') return null;
+
+    const totalPages: number = existing?.total_pages ?? item.totalPages;
+    const start = startingPage ?? existing?.position ?? 0;
+    if (!validInteger(start, 0, totalPages - 1)) return null;
     books.push({
-      bookTitle: sanitizeText(item.bookTitle),
-      bookAuthor: item.bookAuthor == null ? null : sanitizeText(item.bookAuthor),
-      totalPages: item.totalPages,
-      pagesPerDay: item.pagesPerDay,
+      bookTitle: existing?.title ?? sanitizeText(item.bookTitle),
+      bookAuthor: existing ? existing.author : item.bookAuthor == null ? null : sanitizeText(item.bookAuthor),
+      totalPages, pagesPerDay: item.pagesPerDay, libraryBookId: existing?.id, startingPage: start,
+      effectiveOn: existing || startingPage !== undefined ? todayEAT() : undefined,
     });
   }
   return books;
@@ -144,6 +160,7 @@ export async function runChallengeAction(
         books: commitments.map((book) => ({
           bookTitle: book.book_title, bookAuthor: book.book_author,
           totalPages: book.total_pages, pagesPerDay: book.pages_per_day,
+          ...(book.starting_page > 0 ? { startingPage: book.starting_page } : {}),
         })),
       };
     }));
@@ -163,7 +180,19 @@ export async function runChallengeAction(
     }
   }
 
-  const books = readBooks(body?.['books']);
+  if (action.kind === 'replace') {
+    const commitmentId = body?.['commitmentId'];
+    const [replacement] = await readBooks(db, actor.id, [body?.['book']]) ?? [];
+    if (!replacement || !validInteger(commitmentId, 1, Number.MAX_SAFE_INTEGER)) return failure('invalid_commitment', 400);
+    try {
+      return { status: 200, data: await replaceChallengeBook(db, actor.id, challengeId, commitmentId, replacement) };
+    } catch (error) {
+      if (!(error instanceof ReadingLogError)) throw error;
+      const status = error.code === 'not_found' ? 404 : error.code === 'closed' ? 409 : 400;
+      return failure(error.code, status, status === 404 ? undefined : [error.message]);
+    }
+  }
+  const books = await readBooks(db, actor.id, body?.['books']);
   if (!books) return failure('invalid_commitment', 400, ['Enter a title, total pages and daily target for each book.']);
   if (action.kind === 'setup') {
     const result = await setInitialCommitmentsForApprovedMember(db, challengeId, actor.id, books);

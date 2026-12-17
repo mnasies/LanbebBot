@@ -1,11 +1,11 @@
-import type { MiniAppLogEntry, MiniAppLogWrite, MiniAppReadingOptions, MiniAppSavedLog } from './contracts';
+import type { MiniAppLogEntry, MiniAppLogWrite, MiniAppReadingOptions } from './contracts';
 import { button, element } from './dom.js';
 
-interface LogFormActions {
-  load(book: number, date: string): Promise<{ entry: MiniAppLogEntry | null }>;
-  save(book: number, date: string, entry: MiniAppLogWrite): Promise<MiniAppSavedLog>;
+interface LogFormActions<Saved> {
+  load(book: number, date: string): Promise<{ entry: MiniAppLogEntry | null; maxPages?: number }>;
+  save(book: number, date: string, entry: MiniAppLogWrite): Promise<Saved>;
   errorText(error: unknown): string;
-  saved(result: MiniAppSavedLog, bookId: number): void;
+  saved(result: Saved, bookId: number): void;
 }
 
 function field<T extends HTMLElement>(name: string, control: T): HTMLLabelElement {
@@ -14,8 +14,8 @@ function field<T extends HTMLElement>(name: string, control: T): HTMLLabelElemen
   return label;
 }
 
-export function readingForm(
-  options: MiniAppReadingOptions, actions: LogFormActions, initialBook?: number, initialDate?: string,
+export function readingForm<Saved>(
+  options: MiniAppReadingOptions, actions: LogFormActions<Saved>, initialBook?: number, initialDate?: string, personal = false,
 ): HTMLFormElement {
   const form = element('form', 'challenge-form quick-log');
   const selection = element('fieldset');
@@ -34,12 +34,13 @@ export function readingForm(
   date.max = options.lastDate;
   date.value = initialDate && initialDate >= date.min && initialDate <= date.max ? initialDate : options.lastDate;
   const shortcuts = element('div', 'form-actions');
+  const dateButtons: Array<{ choice: HTMLButtonElement; value: string }> = [];
   for (const [index, value] of options.dates.entries()) {
     const choice = button(['Today', 'Yesterday', '2 days ago'][index]!, () => {
       date.value = value;
       void load();
     }, 'secondary-button');
-    choice.disabled = value < date.min || value > date.max;
+    dateButtons.push({ choice, value });
     shortcuts.append(choice);
   }
   const dates = element('details', 'log-date');
@@ -66,7 +67,7 @@ export function readingForm(
   editor.append(
     element('legend', 'sr-only', 'Reading log'),
     field('Pages read', pages), field('Note (optional)', note),
-    element('p', 'detail-state', 'Approved challenge members can see this note.'),
+    element('p', 'detail-state', personal ? 'This entry stays in your personal library.' : 'Approved challenge members can see this note.'),
     submit,
   );
 
@@ -94,10 +95,11 @@ export function readingForm(
     }
     status.textContent = 'Loading reading log…';
     try {
-      const { entry } = await actions.load(Number(book.value), date.value);
+      const { entry, maxPages } = await actions.load(Number(book.value), date.value);
       if (id !== requestId) return;
       savedEntry = entry;
       status.textContent = entry ? savedMessage() : '';
+      pages.max = String(maxPages ?? 50_000);
       pages.value = entry ? String(entry.pagesRead) : '';
       note.value = entry?.note ?? '';
       editor.disabled = false;
@@ -108,7 +110,16 @@ export function readingForm(
     }
   }
 
-  book.addEventListener('change', () => void load());
+  function selectBook() {
+    const selected = options.books.find((item) => String(item.id) === book.value);
+    date.min = selected?.firstDate && selected.firstDate > options.firstDate ? selected.firstDate : options.firstDate;
+    date.max = selected?.lastDate && selected.lastDate < options.lastDate ? selected.lastDate : options.lastDate;
+    if (date.value > date.max) date.value = date.max;
+    if (date.value < date.min && date.min <= date.max) date.value = date.min;
+    for (const { choice, value } of dateButtons) choice.disabled = value < date.min || value > date.max;
+    void load();
+  }
+  book.addEventListener('change', selectBook);
   date.addEventListener('change', () => void load());
   date.addEventListener('invalid', () => { dates.open = true; });
 
@@ -141,6 +152,6 @@ export function readingForm(
       saving = selection.disabled = editor.disabled = false;
     }
   });
-  void load();
+  selectBook();
   return form;
 }

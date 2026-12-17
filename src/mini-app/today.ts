@@ -7,18 +7,21 @@ interface TodayActions {
   history(): void;
   browse(): void;
   create(): void;
+  addBook(): void;
+  personal(id: number): void;
 }
 
 export function todayContent(view: MiniAppToday, actions: TodayActions): DocumentFragment {
   const content = document.createDocumentFragment();
   content.append(element('p', 'detail-state', `${view.date} · East Africa Time`));
-  if (!view.challenges.length) {
+  if (!view.challenges.length && !view.personalBooks.length) {
     const controls = element('div', 'form-actions');
     controls.append(
-      button('Browse challenges', actions.browse, 'primary-button'),
+      button('Add a personal book', actions.addBook, 'primary-button'),
+      button('Browse challenges', actions.browse, 'secondary-button'),
       button('Create Challenge', actions.create, 'secondary-button'),
     );
-    content.append(element('p', 'notice', 'Join a challenge or create one to start logging reading.'), controls);
+    content.append(element('p', 'notice', 'Track a personal book or join a reading challenge.'), controls);
   }
 
   const challenges = [...view.challenges].sort((a, b) => Number(isDue(b)) - Number(isDue(a)));
@@ -47,6 +50,18 @@ export function todayContent(view: MiniAppToday, actions: TodayActions): Documen
       section.append(element('p', 'detail-state', challenge.pending ? 'Pending approval' : 'Set up your books to start logging.'));
     }
     section.append(button('Open challenge', () => actions.open(challenge), 'back-button'));
+    content.append(section);
+  }
+  for (const book of view.personalBooks) {
+    const section = element('section', 'reading-summary today-book');
+    const progress = element('progress');
+    progress.value = book.position;
+    progress.max = book.totalPages;
+    progress.setAttribute('aria-label', `${book.title} book completion`);
+    section.append(element('p', 'detail-state', 'Personal reading'),
+      element('h4', undefined, book.title),
+      element('p', 'book-position', `Page ${book.position} of ${book.totalPages}`), progress,
+      button('Log privately', () => actions.personal(book.id), 'primary-button'));
     content.append(section);
   }
   if (view.challenges.length > 0) {

@@ -1,3 +1,4 @@
+import { libraryRoute, runLibrary } from './mini-app-library';
 import type { DbClient } from '../core/db';
 import type { TelegramJoinApi } from '../bot/join-notifications';
 import { createOrUpdate, findById } from '../core/models/user';
@@ -60,7 +61,7 @@ async function readBody(request: Request, maxBytes: number): Promise<Record<stri
 
 function challengeAction(path: string, method: string): { action: Action; allow: string } | null {
   if (path === '/api/challenges' && method !== 'GET') return { action: { kind: 'create' }, allow: 'GET, POST' };
-  const [, challenge, operation, decision] = /^\/api\/challenges\/(\d+)\/(invites|commitments|join-requests|management)(?:\/(\d+)\/decision)?$/.exec(path) ?? [];
+  const [, challenge, operation, decision] = /^\/api\/challenges\/(\d+)\/(invites|commitments|join-requests|management|replace-book)(?:\/(\d+)\/decision)?$/.exec(path) ?? [];
   const challengeId = Number(challenge);
   if (!Number.isSafeInteger(challengeId) || challengeId <= 0) return null;
   if (decision !== undefined) {
@@ -71,6 +72,7 @@ function challengeAction(path: string, method: string): { action: Action; allow:
   if (operation === 'join-requests') {
     return { action: { kind: method === 'GET' ? 'queue' : 'join', challengeId }, allow: 'GET, POST' };
   }
+  if (operation === 'replace-book') return { action: { kind: 'replace', challengeId }, allow: 'POST' };
   if (operation === 'management') {
     return { action: { kind: method === 'PUT' ? 'edit' : 'activity', challengeId }, allow: 'PUT, POST' };
   }
@@ -90,12 +92,13 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
   const challengeId = /^\/api\/challenges\/(\d+)$/.exec(path)?.[1];
   const challengeWrite = challengeAction(path, request.method);
   const logging = loggingRoute(path);
+  const library = libraryRoute(path);
   const member = memberRoute(path);
   const balance = balanceRoute(path);
   const isPost = path === '/api/session' || path === '/api/invites/preview';
   const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member || balance);
-  if (!isPost && !isGet && !challengeWrite && !logging) return json({ error: 'not_found' }, 404);
-  const allow = logging?.allow ?? challengeWrite?.allow ?? (isPost ? 'POST' : 'GET');
+  if (!isPost && !isGet && !challengeWrite && !logging && !library) return json({ error: 'not_found' }, 404);
+  const allow = library?.allow ?? logging?.allow ?? challengeWrite?.allow ?? (isPost ? 'POST' : 'GET');
   if (!allow.split(', ').includes(request.method)) return json({ error: 'method_not_allowed' }, 405, allow);
 
   const token = options.botToken?.trim();
@@ -114,6 +117,12 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     const id = await readMiniAppSession(request.headers.get('Authorization'), secret);
     const user = id ? await findById(options.db, id) : null;
     if (!user) return json({ error: 'invalid_session' }, 401);
+
+    if (library) {
+      const body = request.method === 'GET' ? null : await readBody(request, maxFormRequestBytes);
+      const result = await runLibrary(options.db, user.id, library, request.method, body);
+      return json(result.data, result.status);
+    }
 
     if (logging) {
       const body = request.method === 'PUT' ? await readBody(request, maxFormRequestBytes) : null;

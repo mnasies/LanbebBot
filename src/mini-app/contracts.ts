@@ -58,7 +58,7 @@ export interface MiniAppJoinRequest {
   id: number;
   name: string;
   username: string | null;
-  books: Array<{ bookTitle: string; bookAuthor: string | null; totalPages: number; pagesPerDay: number }>;
+  books: Array<{ bookTitle: string; bookAuthor: string | null; totalPages: number; pagesPerDay: number; startingPage?: number }>;
 }
 
 export interface MiniAppReadingChallenges {
@@ -71,12 +71,33 @@ export interface MiniAppTodayChallenge {
   pending: boolean;
   dailyTarget: number;
   pagesToday: number;
-  books: Array<{ id: number; title: string; totalPages: number; pagesLogged: number; loggedToday: boolean }>;
+  books: Array<{ id: number; libraryBookId: number | null; title: string; totalPages: number; pagesLogged: number; loggedToday: boolean }>;
+}
+
+export interface MiniAppLibraryBook {
+  id: number;
+  title: string;
+  author: string | null;
+  totalPages: number;
+  position: number;
+}
+
+export interface MiniAppLibraryDetail {
+  book: MiniAppLibraryBook;
+  dates: [string, string, string];
+  history: Array<MiniAppLogEntry & { date: string; challengeName: string | null }>;
+}
+
+export interface MiniAppPersonalEntry {
+  book: MiniAppLibraryBook;
+  maxPages: number;
+  entry: MiniAppLogEntry | null;
 }
 
 export interface MiniAppToday {
   date: string;
   challenges: MiniAppTodayChallenge[];
+  personalBooks: MiniAppLibraryBook[];
 }
 
 export interface MiniAppReadingOptions {
@@ -84,7 +105,7 @@ export interface MiniAppReadingOptions {
   firstDate: string;
   lastDate: string;
   dates: [string, string, string];
-  books: Array<{ id: number; title: string; pagesPerDay: number }>;
+  books: Array<{ id: number; title: string; pagesPerDay: number; libraryBookId?: number | null; firstDate?: string; lastDate?: string; canReplace?: boolean }>;
 }
 
 export interface MiniAppLogEntry {
@@ -115,7 +136,7 @@ export interface MiniAppMemberDetails {
   dailyTarget: number;
   todayPagesLogged: number;
   books: Array<{
-    title: string; totalPages: number; pagesPerDay: number; pagesLogged: number; percentComplete: number;
+    title: string; totalPages: number; pagesPerDay: number; pagesLogged: number; percentComplete: number; startingPage?: number;
   }>;
   recentLogs: Array<MiniAppLogEntry & { bookTitle: string; date: string }>;
 }
