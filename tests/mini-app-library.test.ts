@@ -5,7 +5,7 @@ import { getMissedDays } from '../src/core/services/balance';
 import type { User } from '../src/core/types';
 import { handleMiniAppRequest } from '../src/http/mini-app';
 import { issueMiniAppSession } from '../src/http/mini-app-auth';
-import type { MiniAppLibraryDetail, MiniAppToday } from '../src/mini-app/contracts';
+import type { MiniAppLibraryDetail, MiniAppLibraryHistory, MiniAppToday } from '../src/mini-app/contracts';
 import { createReader, testReadingDatabases } from './fixtures/mini-app-phase-5';
 
 const secret = 'fixture-library-session-secret';
@@ -88,6 +88,11 @@ testReadingDatabases('Library keeps personal progress private and credits only t
   assert.equal(memberView.books[0].percentComplete, 38);
   assert.equal(memberView.recentLogs[0].note, 'Visible group note');
   assert.ok(!JSON.stringify(memberView).includes('Private note'));
+  const group = await value(owner, first.path + '/members');
+  const publicBook = group.members.find((member: { id: number }) => member.id === a.member.id).books[0];
+  assert.equal(publicBook.pagesLogged, 12);
+  assert.equal(publicBook.startingPage, 80);
+  assert.equal((await api(db, other, first.path + '/members')).status, 404);
 
   // Two competing destinations both see 140 pages remaining. Only one can commit.
   const competing = await Promise.all([
@@ -131,4 +136,44 @@ testReadingDatabases('Library keeps personal progress private and credits only t
   assert.equal((await request(reader, paid.path + '/replace-book', {
     commitmentId: d.commitmentId, book: { libraryBookId: edition.id, pagesPerDay: 12 },
   })).status, 409);
+
+  const requestToDecline = await request(other, first.path + '/join-requests', {
+    books: [{ bookTitle: 'A different book', totalPages: 100, pagesPerDay: 10 }],
+  });
+  assert.equal(requestToDecline.status, 201);
+  const pending = await findByChallengeAndUser(db, first.challengeId, other.id);
+  assert.ok(pending);
+  assert.equal((await value(other, '/api/me/challenges')).challenges[0].role, 'pending');
+  assert.equal((await request(owner, `${first.path}/join-requests/${pending.id}/decision`, { decision: 'rejected' })).status, 200);
+  assert.deepEqual((await value(other, '/api/me/challenges')).declined, [{ id: first.challengeId, name: 'First group' }]);
+  assert.equal((await value(other, first.path)).applicationStatus, 'declined');
+
+  assert.equal((await request(owner, first.path + '/management', { action: 'end', version: 0 })).status, 200);
+  assert.equal((await request(owner, first.path + '/management', { action: 'archive', version: 1 })).status, 200);
+  const historyPath = catalog + '/history';
+  const firstFilter = `${historyPath}?challenge=${first.challengeId}&book=${book.id}&from=${today}&to=${today}`;
+  const history = await value(reader, firstFilter) as MiniAppLibraryHistory;
+  assert.equal(history.entries.length, 1);
+  assert.equal(history.entries[0]?.note, 'Visible group note');
+  assert.ok(history.entries[0]?.archivedOn);
+  assert.equal((await value(owner, firstFilter)).entries.length, 0);
+  assert.equal((await value(other, firstFilter)).entries.length, 0);
+  assert.equal((await api(db, reader, historyPath + '?from=2026-02-30')).status, 400);
+  assert.equal((await api(db, reader, historyPath + '?before=wrong')).status, 400);
+  assert.equal((await request(owner, first.path + '/management', { action: 'restore', version: 2 })).status, 200);
+  assert.equal((await value(reader, firstFilter)).entries[0].archivedOn, null);
+
+  // Many distinct entries on one day exercise the cursor tie break.
+  for (let i = 0; i < 21; i++) {
+    const item = await newBook(`History book ${i}`, 50, 0);
+    assert.equal((await save(reader, `${catalog}/${item.id}/logs/${today}`, { pagesRead: 5 })).status, 200);
+  }
+  const personal = historyPath + '?challenge=personal';
+  const page = await value(reader, personal) as MiniAppLibraryHistory;
+  assert.equal(page.entries.length, 20);
+  assert.ok(page.next);
+  const rest = await value(reader, personal + '&before=' + encodeURIComponent(page.next)) as MiniAppLibraryHistory;
+  assert.equal(rest.entries.length, 2);
+  assert.equal(rest.next, null);
+  assert.equal(new Set([...page.entries, ...rest.entries].map((entry) => entry.bookId)).size, 22);
 });
