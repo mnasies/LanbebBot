@@ -64,20 +64,33 @@ export async function getMissedDays(
     return [];
   }
 
-  const rows = await db.all<{ log_date: string; total: number }>(
-    `SELECT log_date, COALESCE(SUM(pages_read), 0) AS total
-     FROM reading_logs
-     WHERE membership_id = ? AND log_date >= ? AND log_date <= ?
-     GROUP BY log_date`,
-    [membershipId, evalStart, evalEnd]
-  );
+  const [rows, changes] = await Promise.all([
+    db.all<{ log_date: string; total: number }>(
+      `SELECT log_date, COALESCE(SUM(pages_read), 0) AS total
+       FROM reading_logs
+       WHERE membership_id = ? AND log_date >= ? AND log_date <= ?
+       GROUP BY log_date`,
+      [membershipId, evalStart, evalEnd],
+    ),
+    db.all<{ effective_date: string; action: string }>(
+      `SELECT effective_date, action FROM challenge_lifecycle
+       WHERE challenge_id = ? AND effective_date <= ? AND action IN ('pause', 'resume')
+       ORDER BY effective_date, id`, [challengeId, evalEnd],
+    ),
+  ]);
 
   const totalsByDate = new Map<string, number>(
     rows.map((r) => [r.log_date, Number(r.total)])
   );
 
   const missed: string[] = [];
+  let index = 0;
+  let paused = false;
   for (const day of days) {
+    for (let change = changes[index]; change && change.effective_date <= day; change = changes[++index]) {
+      paused = change.action === 'pause';
+    }
+    if (paused) continue;
     const logged = totalsByDate.get(day) ?? 0;
     if (logged < dailyTarget) {
       missed.push(day);

@@ -1,6 +1,7 @@
 // Data access: commitment queries (create, list by membership).
 import type { DbClient, DbStatementSpec } from '../db';
 import type { Commitment } from '../types';
+import { todayEAT } from '../date';
 
 export interface CommitmentInput {
   bookTitle: string;
@@ -49,8 +50,10 @@ export async function insertInitialCommitments(
   if (items.length === 0) return null;
   const insert = insertCommitments(
     items,
-    "m.id = ? AND m.status = 'approved' AND NOT EXISTS (SELECT 1 FROM commitments WHERE membership_id = m.id)",
-    [membershipId]
+    `m.id = ? AND m.status = 'approved' AND NOT EXISTS (SELECT 1 FROM commitments WHERE membership_id = m.id)
+      AND EXISTS (SELECT 1 FROM challenges c WHERE c.id = m.challenge_id AND c.status = 'active'
+        AND c.archived_on IS NULL AND (c.end_date IS NULL OR c.end_date >= ?))`,
+    [membershipId, todayEAT()]
   );
   const result = await db.run(insert.sql, insert.params);
   return result.changes === items.length ? listByMembership(db, membershipId) : null;

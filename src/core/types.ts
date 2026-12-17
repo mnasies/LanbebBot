@@ -23,6 +23,9 @@ export interface Challenge {
   grace_period_days: number;
   visibility: ChallengeVisibility;
   status: ChallengeStatus;
+  enrollment_open: 0 | 1;
+  archived_on: string | null;
+  manage_version: number;
   created_at: string; // ISO UTC
 }
 

@@ -1,7 +1,8 @@
 // Business logic: challenge creation, rules, invite tokens.
-import { isValidDateString } from '../date';
+import { isValidDateString, todayEAT } from '../date';
 import type { DbClient, DbStatementSpec } from '../db';
 import { countPublic, listPublic } from '../models/challenge';
+import { ChallengeManagementError } from './challenge-management';
 import type {
   Challenge,
   ChallengeRule,
@@ -60,14 +61,14 @@ export async function createChallenge(
   if (!name) {
     throw new Error('Challenge name cannot be empty.');
   }
-  if (!Number.isInteger(input.penaltyBirr) || input.penaltyBirr <= 0) {
-    throw new Error('Penalty must be a positive integer (birr).');
+  if (!Number.isInteger(input.penaltyBirr) || input.penaltyBirr < 0) {
+    throw new Error('Penalty must be a non-negative integer (birr).');
   }
   if (!isValidDateString(input.startDate)) {
     throw new Error('Start date must be a valid YYYY-MM-DD date.');
   }
-  if (input.endDate && !isValidDateString(input.endDate)) {
-    throw new Error('End date must be a valid YYYY-MM-DD date.');
+  if (input.endDate && (!isValidDateString(input.endDate) || input.endDate < input.startDate)) {
+    throw new Error('End date must be valid and on or after the start date.');
   }
 
   const gracePeriodDays = input.gracePeriodDays ?? 0;
@@ -123,6 +124,7 @@ export async function createChallenge(
     grace_period_days: gracePeriodDays,
     visibility,
     status: 'active',
+    enrollment_open: 1, archived_on: null, manage_version: 0,
     created_at: now,
   };
 }
@@ -233,9 +235,12 @@ export async function createInviteLink(
 
   const result = await db.run(
     `INSERT INTO invite_links (challenge_id, token, created_by, expires_at, max_uses, use_count, created_at)
-     VALUES (?, ?, ?, ?, ?, 0, ?)`,
-    [challengeId, token, createdByUserId, expiresAt, maxUses, now]
+     SELECT id, ?, ?, ?, ?, 0, ? FROM challenges
+     WHERE id = ? AND owner_id = ? AND status = 'active' AND archived_on IS NULL AND enrollment_open = 1
+       AND (end_date IS NULL OR end_date >= ?)`,
+    [token, createdByUserId, expiresAt, maxUses, now, challengeId, createdByUserId, todayEAT()]
   );
+  if (result.changes !== 1) throw new ChallengeManagementError('closed', 'This challenge is no longer accepting invitations.');
 
   return {
     id: Number(result.lastRowId),

@@ -67,14 +67,25 @@ export async function sumPagesByCommitment(
 export async function upsert(
   db: DbClient,
   input: UpsertReadingLogInput
-): Promise<ReadingLog> {
+): Promise<ReadingLog | null> {
   const now = new Date().toISOString();
   const cleanNote = input.note?.trim() || null;
 
   const saved = await db.get<ReadingLog>(
     `INSERT INTO reading_logs (
       membership_id, commitment_id, log_date, pages_read, note, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ) SELECT ?, ?, ?, ?, ?, ?, ?
+    WHERE EXISTS (
+      SELECT 1 FROM memberships m JOIN challenges c ON c.id = m.challenge_id
+      JOIN commitments b ON b.membership_id = m.id
+      WHERE m.id = ? AND b.id = ? AND m.status = 'approved' AND c.status = 'active' AND c.archived_on IS NULL
+        AND c.start_date <= ? AND (c.end_date IS NULL OR c.end_date >= ?)
+        AND COALESCE((
+          SELECT action FROM challenge_lifecycle
+          WHERE challenge_id = c.id AND effective_date <= ? AND action IN ('pause', 'resume')
+          ORDER BY effective_date DESC, id DESC LIMIT 1
+        ), 'resume') <> 'pause'
+    )
     ON CONFLICT(membership_id, commitment_id, log_date)
     DO UPDATE SET
       pages_read = excluded.pages_read,
@@ -89,12 +100,14 @@ export async function upsert(
       cleanNote,
       now,
       now,
+      input.membershipId,
+      input.commitmentId,
+      input.logDate,
+      input.logDate,
+      input.logDate,
       input.preserveNote ? 1 : 0,
     ]
   );
 
-  if (!saved) {
-    throw new Error('Failed to retrieve reading log after upsert.');
-  }
   return saved;
 }

@@ -1,6 +1,7 @@
 // Node-only better-sqlite3 adapter implementing DbClient for local polling & tests.
 // Never import this file from Cloudflare Worker entrypoints.
 import Database from 'better-sqlite3';
+import { readFileSync } from 'node:fs';
 import type { DbClient, DbRunResult, DbStatementSpec } from './db';
 
 export interface SqliteDbHandle {
@@ -96,6 +97,12 @@ export function initSqliteSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_reading_logs_membership_date ON reading_logs(membership_id, log_date);
     CREATE INDEX IF NOT EXISTS idx_invite_links_token ON invite_links(token);
   `);
+  db.transaction(() => {
+    const columns = db.pragma('table_info(challenges)') as Array<{ name: string }>;
+    if (!columns.some(({ name }) => name === 'manage_version')) {
+      db.exec(readFileSync(new URL('../../migrations/0002_challenge_management.sql', import.meta.url), 'utf8'));
+    }
+  }).immediate();
 }
 
 export function createSqliteDb(dbPath = 'lanbeb.db'): SqliteDbHandle {

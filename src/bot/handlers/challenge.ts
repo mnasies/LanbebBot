@@ -1,3 +1,4 @@
+import { ChallengeManagementError } from '../../core/services/challenge-management';
 // Handler: create challenge multi-step flow, challenge viewing, and invite links.
 import type { Bot, NextFunction } from 'grammy';
 import { addDays, isValidDateString, todayEAT } from '../../core/date';
@@ -231,9 +232,15 @@ export async function handleGenerateInvite(
     return;
   }
 
+  const invite = await createInviteLink(db, challengeId, user.id).catch((error: unknown) => {
+    if (error instanceof ChallengeManagementError) return null;
+    throw error;
+  });
+  if (!invite) {
+    await safeAnswerCallback(ctx, 'This challenge is not accepting new invitations.');
+    return;
+  }
   await safeAnswerCallback(ctx, 'Invite link generated!');
-
-  const invite = await createInviteLink(db, challengeId, user.id);
   const botUsername = ctx.me.username;
   const inviteUrl = `https://t.me/${botUsername}?start=invite_${invite.token}`;
 

@@ -28,6 +28,7 @@ import type {
   User,
 } from '../types';
 import { getChallengeRules } from './challenge';
+import { canReviewRequests } from './challenge-management';
 import { validateCommitments } from './commitment';
 
 export interface LogReadingInput {
@@ -97,10 +98,11 @@ export async function listApprovedChallengesForUser(
     `SELECT
       c.id AS c_id, c.owner_id, c.name, c.description, c.penalty_birr,
       c.start_date, c.end_date, c.grace_period_days, c.visibility, c.status, c.created_at AS c_created_at,
+      c.enrollment_open, c.archived_on, c.manage_version,
       m.id AS m_id, m.challenge_id, m.user_id, m.status AS m_status, m.joined_at, m.created_at AS m_created_at
      FROM memberships m
      JOIN challenges c ON c.id = m.challenge_id
-     WHERE m.user_id = ? AND m.status = 'approved' AND c.status = 'active'
+     WHERE m.user_id = ? AND m.status = 'approved' AND c.status = 'active' AND c.archived_on IS NULL
      ORDER BY c.created_at DESC, c.id DESC`,
     [userId]
   );
@@ -117,6 +119,9 @@ export async function listApprovedChallengesForUser(
       grace_period_days: row['grace_period_days'] as number,
       visibility: row['visibility'] as Challenge['visibility'],
       status: row['status'] as Challenge['status'],
+      enrollment_open: row['enrollment_open'] as Challenge['enrollment_open'],
+      archived_on: row['archived_on'] as Challenge['archived_on'],
+      manage_version: row['manage_version'] as number,
       created_at: row['c_created_at'] as string,
     },
     membership: {
@@ -141,8 +146,8 @@ export async function getReadingOptions(db: DbClient, challengeId: number, userI
   if (membership?.status !== 'approved') {
     throw new ReadingLogError('not_found', 'You must be an approved member of this challenge to log reading.');
   }
-  if (challenge.status !== 'active') {
-    throw new ReadingLogError('closed', `Cannot log reading for a ${challenge.status} challenge.`);
+  if (challenge.archived_on !== null || challenge.status !== 'active') {
+    throw new ReadingLogError('closed', 'Reading can only be logged while the challenge is active.');
   }
   const commitments = await listCommitmentsByMembership(db, membership.id);
   return { challenge, membership, commitments, today: todayEAT() };
@@ -166,6 +171,14 @@ export async function getEditableLog(
   }
   if (challenge.end_date && input.logDate > challenge.end_date) {
     throw new ReadingLogError('invalid_field', `Cannot log reading after the challenge end date (${challenge.end_date}).`);
+  }
+  const lastChange = await db.get<{ action: string }>(
+    `SELECT action FROM challenge_lifecycle
+     WHERE challenge_id = ? AND effective_date <= ? AND action IN ('pause', 'resume')
+     ORDER BY effective_date DESC, id DESC LIMIT 1`, [challenge.id, input.logDate],
+  );
+  if (lastChange?.action === 'pause') {
+    throw new ReadingLogError('closed', 'This challenge was paused on that date.');
   }
   const existing = await getByKey(db, membership.id, input.commitmentId, input.logDate);
   return { membership, commitments, existing };
@@ -192,6 +205,8 @@ export async function logReading(
     preserveNote: input.preserveNote,
   });
 
+  if (!log) throw new ReadingLogError('closed', 'Challenge activity changed while saving this entry.');
+
   const logsOnDate = await getByMembershipAndDate(db, membership.id, input.logDate);
   const totalPagesOnDate = logsOnDate.reduce((sum, item) => sum + item.pages_read, 0);
   const dailyTarget = commitments.reduce((sum, item) => sum + item.pages_per_day, 0);
@@ -211,11 +226,15 @@ export async function setInitialCommitmentsForApprovedMember(
   userId: number,
   items: CommitmentInput[]
 ): Promise<{ ok: true; commitments: Commitment[] } | {
-  ok: false; code: 'not_approved' | 'already_set_up' | 'invalid_commitment'; reasons: string[];
+  ok: false; code: 'not_approved' | 'already_set_up' | 'invalid_commitment' | 'closed'; reasons: string[];
 }> {
   const membership = await findByChallengeAndUser(db, challengeId, userId);
   if (!membership || membership.status !== 'approved') {
     return { ok: false, code: 'not_approved', reasons: ['You are not an approved member of this challenge.'] };
+  }
+  const challenge = await getChallengeById(db, challengeId);
+  if (!challenge || !canReviewRequests(challenge)) {
+    return { ok: false, code: 'closed', reasons: ['Book setup is available while the challenge is active.'] };
   }
   const existing = await listCommitmentsByMembership(db, membership.id);
   if (existing.length > 0) {

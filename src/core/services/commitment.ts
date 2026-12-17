@@ -1,5 +1,5 @@
 // Business logic: validate commitments against challenge rules and handle join requests.
-import { isValidDateString } from '../date';
+import { isValidDateString, todayEAT } from '../date';
 import type { DbClient, DbStatementSpec } from '../db';
 import { getById as getChallengeById } from '../models/challenge';
 import {
@@ -23,6 +23,7 @@ import type {
   User,
 } from '../types';
 import { getChallengeRules, lookupInviteToken } from './challenge';
+import { canEnroll, canReviewRequests } from './challenge-management';
 
 export interface RuleCheckResult {
   ruleType: string;
@@ -62,7 +63,7 @@ export interface ReviewJoinResult {
 }
 
 export class JoinReviewError extends Error {
-  constructor(readonly code: 'not_found' | 'forbidden' | 'not_pending', message: string) {
+  constructor(readonly code: 'not_found' | 'forbidden' | 'not_pending' | 'closed', message: string) {
     super(message);
   }
 }
@@ -221,8 +222,9 @@ export async function submitJoinRequest(
   const token = inviteToken?.trim() || null;
   const inviteFailure = await checkInvite(db, challenge, token);
   if (inviteFailure) return inviteFailure;
-  if (challenge.status !== 'active') {
-    return joinFailure('closed', `This challenge is currently ${challenge.status} and not accepting new members.`);
+  const date = todayEAT();
+  if (!canEnroll(challenge, date)) {
+    return joinFailure('closed', 'This challenge is not accepting new applications.');
   }
 
   const rules = await getChallengeRules(db, challengeId);
@@ -238,7 +240,8 @@ export async function submitJoinRequest(
     {
       sql: `INSERT INTO memberships (challenge_id, user_id, status, joined_at, created_at)
         SELECT c.id, ?, 'pending', NULL, ? FROM challenges c
-        WHERE c.id = ? AND c.status = 'active' AND (
+        WHERE c.id = ? AND c.status = 'active' AND c.archived_on IS NULL AND c.enrollment_open = 1
+          AND (c.end_date IS NULL OR c.end_date >= ?) AND (
           (? IS NULL AND c.visibility = 'public') OR EXISTS (
             SELECT 1 FROM invite_links i WHERE i.challenge_id = c.id AND i.token = ?
               AND (i.expires_at IS NULL OR julianday(i.expires_at) > julianday(?))
@@ -248,7 +251,7 @@ export async function submitJoinRequest(
         ON CONFLICT(challenge_id, user_id) DO UPDATE SET
           status = 'pending', joined_at = NULL, created_at = excluded.created_at
         WHERE memberships.status IN ('rejected', 'left')`,
-      params: [userId, now, challengeId, token, token, now],
+      params: [userId, now, challengeId, date, token, token, now],
     },
   ];
   if (token) {
@@ -314,8 +317,16 @@ export async function reviewJoinRequest(
     throw new JoinReviewError('not_pending', `This request has already been ${membership.status}.`);
   }
 
-  const updated = await updateStatus(db, membershipId, decision, 'pending');
+  const date = todayEAT();
+  if (!canReviewRequests(challenge, date)) {
+    throw new JoinReviewError('closed', 'Pending requests can be reviewed while the challenge is active.');
+  }
+  const updated = await updateStatus(db, membershipId, decision, 'pending', date);
   if (!updated) {
+    const current = await getChallengeById(db, challenge.id);
+    if (current && !canReviewRequests(current, date)) {
+      throw new JoinReviewError('closed', 'Pending requests can be reviewed while the challenge is active.');
+    }
     throw new JoinReviewError('not_pending', 'This request was already reviewed.');
   }
 

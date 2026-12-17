@@ -78,12 +78,17 @@ export async function updateStatus(
   db: DbClient,
   membershipId: number,
   status: MembershipStatus,
-  expectedStatus?: MembershipStatus
+  expectedStatus?: MembershipStatus,
+  reviewDate?: string,
 ): Promise<Membership | null> {
   return db.get<Membership>(
     `UPDATE memberships
       SET status = ?, joined_at = CASE WHEN ? = 'approved' THEN ? ELSE joined_at END
-      WHERE id = ? AND (? IS NULL OR status = ?) RETURNING *`,
-    [status, status, new Date().toISOString(), membershipId, expectedStatus ?? null, expectedStatus ?? null]
+      WHERE id = ? AND (? IS NULL OR status = ?) AND (? IS NULL OR EXISTS (
+        SELECT 1 FROM challenges c WHERE c.id = memberships.challenge_id AND c.status = 'active' AND c.archived_on IS NULL
+          AND (c.end_date IS NULL OR c.end_date >= ?)
+      )) RETURNING *`,
+    [status, status, new Date().toISOString(), membershipId, expectedStatus ?? null, expectedStatus ?? null,
+      reviewDate ?? null, reviewDate ?? null]
   );
 }
