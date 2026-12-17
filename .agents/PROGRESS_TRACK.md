@@ -236,6 +236,13 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Check the phone layout in Chromium, then verify the Phase 4 assets, session protection and webhook on the test Worker.
 - [ ] Review the full invite and reading workflow on a physical Telegram client before merging.
 
+## Advanced Mini App features — Phase A
+
+- [x] Finalize eligible EAT reading days, calculate dated ETB charges and record owner adjustments.
+- [x] Add the Mini App inbox and opted-in reminders. Finalizing a zero-page day creates a notice for each approved member.
+- [x] Verify cutoff, overlap, late joins, zero pages, adjustment, retry and notice access on SQLite and local D1. Verify reminder settings in phone-width Chromium.
+- [x] Apply migrations 0004 and 0005 to isolated staging, deploy Worker version `2974bb66` with its scheduled trigger, and verify assets, session protection and webhook.
+
 ---
 
 ## Decisions / Notes Log
