@@ -276,7 +276,7 @@ export async function submitJoinRequest(
   });
   const [request] = await db.batch(statements);
   const membership = await findByChallengeAndUser(db, challengeId, userId);
-  if (request?.changes !== 1 || !membership) {
+  if (!request?.changes || !membership) {
     return existingRequest(membership) ?? await checkInvite(db, challenge, token)
       ?? joinFailure('closed', 'This challenge is no longer accepting the request.');
   }

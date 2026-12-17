@@ -25,6 +25,7 @@ interface ActionContext {
   actor: User;
   telegram?: TelegramJoinApi;
   botUsername?: string;
+  finalizedDays?: boolean;
 }
 
 function failure(error: string, status: number, reasons?: string[]) {
@@ -80,7 +81,7 @@ async function readBooks(db: DbClient, userId: number, value: unknown): Promise<
   return books;
 }
 
-async function create(db: DbClient, actor: User, body: Record<string, unknown> | null) {
+async function create(db: DbClient, actor: User, body: Record<string, unknown> | null, finalizedDays?: boolean) {
   const { name, description, penaltyBirr, startDate, endDate, gracePeriodDays, visibility, minBooks, minPages } = body ?? {};
   const cleanName = typeof name === 'string' ? sanitizeText(name) : '';
   if (
@@ -96,7 +97,7 @@ async function create(db: DbClient, actor: User, body: Record<string, unknown> |
   }
   const challenge = await createChallenge(db, {
     ownerId: actor.id, name: cleanName, description: cleanDescription(description),
-    penaltyBirr, startDate, endDate, gracePeriodDays, visibility,
+    penaltyBirr, startDate, endDate, gracePeriodDays, visibility, finalizedDays,
   }, minimumRules(minBooks, minPages));
   return { status: 201, data: { challengeId: challenge.id } };
 }
@@ -124,9 +125,9 @@ async function manage(db: DbClient, actor: User, challengeId: number, kind: 'edi
 }
 
 export async function runChallengeAction(
-  action: Action, body: Record<string, unknown> | null, { db, actor, telegram, botUsername }: ActionContext
+  action: Action, body: Record<string, unknown> | null, { db, actor, telegram, botUsername, finalizedDays }: ActionContext
 ) {
-  if (action.kind === 'create') return create(db, actor, body);
+  if (action.kind === 'create') return create(db, actor, body, finalizedDays);
   const { challengeId } = action;
   if (action.kind === 'edit' || action.kind === 'activity') return manage(db, actor, challengeId, action.kind, body);
   if (action.kind === 'invite' || action.kind === 'queue' || action.kind === 'decision') {

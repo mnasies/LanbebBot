@@ -2,6 +2,7 @@ import type { DbClient } from '../core/db';
 import { listByMembership } from '../core/models/commitment';
 import { findByChallengeAndUser, listByChallenge } from '../core/models/membership';
 import { todayEAT } from '../core/date';
+import { getReadingDayPolicy } from '../core/services/reading-days';
 import { canEditSchedule, canEnroll, canReviewRequests, managementActions } from '../core/services/challenge-management';
 import {
   getChallengeDetails,
@@ -62,15 +63,17 @@ async function toDetails(
   membership: Membership | null,
 ): Promise<MiniAppChallengeDetails> {
   const { challenge, owner, rules, memberCount } = details;
-  const [pendingCount, needsInitialBooks, scheduleEditable] = await Promise.all([
+  const [pendingCount, needsInitialBooks, scheduleEditable, readingDayPolicy] = await Promise.all([
     role === 'owner' ? listByChallenge(db, challenge.id, 'pending').then((items) => items.length) : 0,
     membership?.status === 'approved'
       ? listByMembership(db, membership.id).then((items) => items.length === 0)
       : false,
     role === 'owner' ? canEditSchedule(db, challenge) : false,
+    membership?.status === 'approved' ? getReadingDayPolicy(db, challenge.id) : null,
   ]);
   return {
     ...summary(challenge, role),
+    ...(readingDayPolicy ? { finalizedDaysFrom: readingDayPolicy.firstDate } : {}),
     ...(membership?.status === 'rejected' ? { applicationStatus: 'declined' as const } : {}),
     description: challenge.description,
     ownerName: owner ? (owner.username ? `@${owner.username}` : owner.first_name) : null,

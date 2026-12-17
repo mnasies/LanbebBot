@@ -8,6 +8,8 @@ import { balanceRoute, readBalances } from './mini-app-balances';
 import { challengeDetail, invitePreview, myChallenges, publicChallenges } from './mini-app-challenges';
 import { loggingRoute, runLogging } from './mini-app-logging';
 import { memberProgress, memberRoute } from './mini-app-members';
+import { readingDayRoute, runReadingDays } from './mini-app-reading-days';
+import { noticesRoute, runNotices } from './mini-app-notices';
 
 export interface MiniAppOptions {
   db: DbClient;
@@ -16,6 +18,7 @@ export interface MiniAppOptions {
   assets?: { fetch(request: Request): Promise<Response> };
   telegram?: TelegramJoinApi;
   botUsername?: string;
+  finalizedDays?: boolean;
 }
 
 const maxLaunchRequestBytes = 16 * 1024;
@@ -95,10 +98,13 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
   const library = libraryRoute(path);
   const member = memberRoute(path);
   const balance = balanceRoute(path);
+  const dayChallenge = readingDayRoute(path);
+  const notices = noticesRoute(path);
   const isPost = path === '/api/session' || path === '/api/invites/preview';
   const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member || balance);
-  if (!isPost && !isGet && !challengeWrite && !logging && !library) return json({ error: 'not_found' }, 404);
-  const allow = library?.allow ?? logging?.allow ?? challengeWrite?.allow ?? (isPost ? 'POST' : 'GET');
+  if (!isPost && !isGet && !challengeWrite && !logging && !library && !dayChallenge && !notices) return json({ error: 'not_found' }, 404);
+  const allow = library?.allow ?? logging?.allow ?? challengeWrite?.allow ?? notices?.allow
+    ?? (dayChallenge ? 'GET, POST' : isPost ? 'POST' : 'GET');
   if (!allow.split(', ').includes(request.method)) return json({ error: 'method_not_allowed' }, 405, allow);
 
   const token = options.botToken?.trim();
@@ -142,6 +148,16 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     if (balance) {
       const result = await readBalances(options.db, user.id, balance.challengeId);
       return result ? json(result) : json({ error: 'not_found' }, 404);
+    }
+    if (dayChallenge) {
+      const body = request.method === 'POST' ? await readBody(request, maxFormRequestBytes) : null;
+      const result = await runReadingDays(options.db, dayChallenge, user.id, request.method, searchParams, body);
+      return json(result.data, result.status);
+    }
+    if (notices) {
+      const body = notices.kind === 'reminder' ? await readBody(request, maxFormRequestBytes) : null;
+      const result = await runNotices(options.db, user.id, notices, searchParams, body);
+      return json(result.data, result.status);
     }
 
     if (challengeWrite) {

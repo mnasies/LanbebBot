@@ -22,6 +22,7 @@ export interface CreateChallengeInput {
   endDate?: string | null;
   gracePeriodDays?: number;
   visibility?: ChallengeVisibility;
+  finalizedDays?: boolean;
 }
 
 export interface RuleInput {
@@ -80,6 +81,7 @@ export async function createChallenge(
   const description = input.description?.trim() || null;
   const endDate = input.endDate ?? null;
   const now = new Date().toISOString();
+  const policyStart = todayEAT(new Date(now));
 
   const results = await db.batch([
     {
@@ -109,6 +111,10 @@ export async function createChallenge(
       sql: 'INSERT INTO challenge_rules (challenge_id, rule_type, params) VALUES ((SELECT MAX(id) FROM challenges), ?, ?)',
       params: [rule.ruleType, JSON.stringify(rule.params)],
     })),
+    ...(input.finalizedDays ? [{
+      sql: 'INSERT INTO reading_day_policy(challenge_id, first_date, next_date) SELECT MAX(id), ?, ? FROM challenges',
+      params: [policyStart, policyStart],
+    }] : []),
   ]);
 
   const challengeId = Number(results[0]?.lastRowId ?? 0);

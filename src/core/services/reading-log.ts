@@ -1,5 +1,5 @@
 // Business logic: log/edit reading, check daily targets, and view member progress.
-import { dateToEAT, isValidDateString, todayEAT } from '../date';
+import { addDays, dateToEAT, isValidDateString, todayEAT } from '../date';
 import type { DbClient } from '../db';
 import { getById as getChallengeById } from '../models/challenge';
 import {
@@ -31,6 +31,7 @@ import { commitmentApplies, commitmentTarget, dailyReadingTarget } from './readi
 import { getChallengeRules } from './challenge';
 import { canReviewRequests } from './challenge-management';
 import { validateCommitments } from './commitment';
+import { getReadingDayPolicy, readingDeadline } from './reading-days';
 
 export interface LogReadingInput {
   userId: number;
@@ -175,6 +176,10 @@ export async function getEditableLog(
   if (challenge.end_date && input.logDate > challenge.end_date) {
     throw new ReadingLogError('invalid_field', `Cannot log reading after the challenge end date (${challenge.end_date}).`);
   }
+  const policy = await getReadingDayPolicy(db, challenge.id);
+  if (policy && (input.logDate < policy.nextDate || new Date().toISOString() >= readingDeadline(input.logDate, challenge.grace_period_days))) {
+    throw new ReadingLogError('closed', 'The grace period ended for this reading date.');
+  }
   if (!commitmentApplies(book, input.logDate)
     || (book.effective_on !== null && input.logDate < dateToEAT(membership.joined_at ?? membership.created_at))) {
     throw new ReadingLogError('closed', 'This book was not assigned to the challenge on that date.');
@@ -219,7 +224,13 @@ export async function logReading(
 
   const logsOnDate = await getByMembershipAndDate(db, membership.id, input.logDate);
   const totalPagesOnDate = logsOnDate.reduce((sum, item) => sum + item.pages_read, 0);
-  const dailyTarget = await dailyReadingTarget(db, membership.id, commitments, input.logDate, challenge.penalty_birr);
+  const policy = await getReadingDayPolicy(db, challenge.id);
+  const modern = policy && input.logDate >= policy.firstDate;
+  const dailyTarget = await dailyReadingTarget(
+    db, membership.id,
+    modern ? commitments.filter((book) => eligibleOn(challenge, membership, book, input.logDate)) : commitments,
+    input.logDate, modern ? 0 : challenge.penalty_birr,
+  );
 
   return {
     log,
@@ -228,6 +239,13 @@ export async function logReading(
     dailyTarget,
     targetMet: totalPagesOnDate >= dailyTarget,
   };
+}
+
+function eligibleOn(challenge: Challenge, member: Membership, book: Commitment, date: string) {
+  const joined = dateToEAT(member.joined_at ?? member.created_at);
+  const firstFullDay = member.user_id === challenge.owner_id ? joined : addDays(joined, 1);
+  return date >= firstFullDay && date >= challenge.start_date && date >= dateToEAT(book.created_at)
+    && (challenge.end_date === null || date <= challenge.end_date);
 }
 
 export async function setInitialCommitmentsForApprovedMember(
@@ -271,9 +289,12 @@ export async function listChallengeMembersProgress(
     `SELECT * FROM memberships WHERE challenge_id = ? AND status = 'approved'
      ORDER BY created_at, id LIMIT ? OFFSET ?`, [challengeId, page.limit, page.offset],
   ) : listByChallenge(db, challengeId, 'approved');
-  const [memberships, challenge] = await Promise.all([members, getChallengeById(db, challengeId)]);
+  const [memberships, challenge, policy] = await Promise.all([
+    members, getChallengeById(db, challengeId), getReadingDayPolicy(db, challengeId),
+  ]);
   if (!challenge) return [];
   const today = todayEAT();
+  const modern = policy && today >= policy.firstDate;
   const result: MemberProgressSummary[] = [];
 
   for (const membership of memberships) {
@@ -288,8 +309,10 @@ export async function listChallengeMembersProgress(
        WHERE b.membership_id = ? GROUP BY b.id ORDER BY b.id`,
       [today, today, membership.id],
     );
-    const dailyTarget = commitments.reduce((sum, book) =>
-      sum + commitmentTarget(book, book.earlier, today, challenge.penalty_birr), 0);
+    const dailyTarget = commitments.reduce((sum, book) => {
+      if (modern && !eligibleOn(challenge, membership, book, today)) return sum;
+      return sum + commitmentTarget(book, book.earlier, today, modern ? 0 : challenge.penalty_birr);
+    }, 0);
     const totalPagesLogged = commitments.reduce((sum, book) => sum + book.total, 0);
     const todayPagesLogged = commitments.reduce((sum, book) => sum + book.today, 0);
 
@@ -340,7 +363,11 @@ export async function getMemberReadingDetails(
     commitments.map((c) => [c.id, c.book_title])
   );
   const today = todayEAT();
-  const dailyTarget = await dailyReadingTarget(db, membership.id, commitments, today, challenge.penalty_birr);
+  const policy = await getReadingDayPolicy(db, challenge.id);
+  const modern = policy && today >= policy.firstDate;
+  const dailyTarget = await dailyReadingTarget(db, membership.id,
+    modern ? commitments.filter((book) => eligibleOn(challenge, membership, book, today)) : commitments,
+    today, modern ? 0 : challenge.penalty_birr);
   const [todayLogs, logs, commitmentTotals] = await Promise.all([
     getByMembershipAndDate(db, membership.id, today),
     listLogsByMembership(db, membership.id, logLimit),

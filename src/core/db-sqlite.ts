@@ -106,6 +106,14 @@ export function initSqliteSchema(db: Database.Database): void {
     if (!books.some(({ name }) => name === 'library_book_id')) {
       db.exec(readFileSync(new URL('../../migrations/0003_reading_library.sql', import.meta.url), 'utf8'));
     }
+    const readingDays = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'reading_day_policy'").get();
+    if (!readingDays) {
+      db.exec(readFileSync(new URL('../../migrations/0004_finalized_reading_days.sql', import.meta.url), 'utf8'));
+    }
+    const notices = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mini_app_notices'").get();
+    if (!notices) {
+      db.exec(readFileSync(new URL('../../migrations/0005_mini_app_notices.sql', import.meta.url), 'utf8'));
+    }
   }).immediate();
 }
 

@@ -24,6 +24,8 @@ const noSharedActivity = `NOT EXISTS (
   SELECT 1 FROM memberships m WHERE m.challenge_id = challenges.id AND m.user_id <> challenges.owner_id
 ) AND NOT EXISTS (
   SELECT 1 FROM reading_logs l JOIN memberships m ON m.id = l.membership_id WHERE m.challenge_id = challenges.id
+) AND NOT EXISTS (
+  SELECT 1 FROM finalized_reading_days f WHERE f.challenge_id = challenges.id
 )`;
 
 export async function canEditSchedule(db: DbClient, challenge: Challenge): Promise<boolean> {

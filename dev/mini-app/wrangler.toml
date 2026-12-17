@@ -4,6 +4,10 @@ compatibility_date = "2025-01-01"
 
 [vars]
 MINI_APP_ENABLED = "true"
+MINI_APP_FINALIZED_DAYS = "true"
+
+[triggers]
+crons = ["*/5 * * * *"]
 
 [assets]
 directory = "../../dist/mini-app"

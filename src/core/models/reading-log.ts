@@ -82,6 +82,10 @@ export async function upsert(
       LEFT JOIN reading_logs prior ON prior.commitment_id = b.id AND prior.log_date = ?
       WHERE m.id = ? AND b.id = ? AND m.status = 'approved' AND c.status = 'active' AND c.archived_on IS NULL
         AND c.start_date <= ? AND (c.end_date IS NULL OR c.end_date >= ?)
+        AND NOT EXISTS (
+          SELECT 1 FROM reading_day_policy p WHERE p.challenge_id = c.id
+            AND (p.next_date > ? OR ? < date(?, '-' || c.grace_period_days || ' days', '+3 hours'))
+        )
         AND (b.effective_on IS NULL OR (b.effective_on <= ? AND date(COALESCE(m.joined_at, m.created_at), '+3 hours') <= ?))
         AND (b.retired_on IS NULL OR b.retired_on > ?)
         AND (c.penalty_birr > 0 OR p.id IS NULL OR ? <= MAX(
@@ -112,6 +116,9 @@ export async function upsert(
       input.commitmentId,
       input.logDate,
       input.logDate,
+      input.logDate,
+      input.logDate,
+      now,
       input.logDate,
       input.logDate,
       input.logDate,

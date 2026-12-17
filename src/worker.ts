@@ -4,6 +4,8 @@ import { createBot } from './bot/index';
 import type { BotContext } from './bot/session';
 import { createD1Db, type D1DatabaseLike } from './core/db';
 import { handleMiniAppRequest, isMiniAppPath, type MiniAppOptions } from './http/mini-app';
+import { finalizeDueReadingDays } from './core/services/reading-days';
+import { createDueReminders } from './core/services/mini-app-notices';
 
 export interface Env {
   DB: D1DatabaseLike;
@@ -13,6 +15,7 @@ export interface Env {
   MINI_APP_ENABLED?: string;
   MINI_APP_URL?: string;
   MINI_APP_SESSION_SECRET?: string;
+  MINI_APP_FINALIZED_DAYS?: string;
   ASSETS?: MiniAppOptions['assets'];
 }
 
@@ -26,6 +29,15 @@ function parseBotInfo(raw?: string): BotConfig<BotContext>['botInfo'] | undefine
 }
 
 export default {
+  async scheduled(controller: { scheduledTime: number }, env: Env): Promise<void> {
+    if (env.MINI_APP_FINALIZED_DAYS === 'true') {
+      const db = createD1Db(env.DB);
+      const now = new Date(controller.scheduledTime);
+      await finalizeDueReadingDays(db, now);
+      await createDueReminders(db, now);
+    }
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const miniAppEnabled = env.MINI_APP_ENABLED === 'true';
@@ -43,6 +55,7 @@ export default {
         assets: miniAppEnabled ? env.ASSETS : undefined,
         telegram: token ? new Api(token) : undefined,
         botUsername: parseBotInfo(env.BOT_INFO)?.username,
+        finalizedDays: env.MINI_APP_FINALIZED_DAYS === 'true',
       });
     }
 

@@ -49,6 +49,7 @@ const server = createServer(async (incoming, outgoing) => {
       init.duplex = 'half';
     }
     const response = await handleMiniAppRequest(new Request(url, init), {
+      finalizedDays: process.env['MINI_APP_FINALIZED_DAYS'] === 'true',
       db: db.client,
       botToken,
       sessionSecret,

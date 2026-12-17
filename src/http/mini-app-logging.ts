@@ -47,7 +47,10 @@ async function readToday(db: DbClient, userId: number) {
   const [rows, library] = await Promise.all([db.all<TodayRow>(
     `SELECT c.id, c.name, m.status = 'pending' AS pending,
       b.id AS bookId, b.library_book_id AS libraryBookId, b.book_title AS title, b.total_pages AS totalPages,
-      CASE WHEN c.penalty_birr > 0 THEN b.pages_per_day ELSE MIN(b.pages_per_day,
+      CASE WHEN policy.first_date <= ? AND (date(b.created_at, '+3 hours') > ?
+        OR (m.user_id <> c.owner_id AND date(COALESCE(m.joined_at, m.created_at), '+3 hours') >= ?)) THEN 0
+        WHEN c.penalty_birr > 0 AND (policy.first_date IS NULL OR policy.first_date > ?) THEN b.pages_per_day
+        ELSE MIN(b.pages_per_day,
         MAX(0, b.total_pages - b.starting_page - COALESCE(SUM(CASE WHEN l.log_date < ? THEN l.pages_read ELSE 0 END), 0))
       ) END AS pagesPerDay,
       COALESCE(p.position, b.starting_page + SUM(l.pages_read), 0) AS pagesLogged,
@@ -55,6 +58,7 @@ async function readToday(db: DbClient, userId: number) {
       COUNT(CASE WHEN l.log_date = ? THEN 1 END) AS loggedToday
     FROM memberships m
     JOIN challenges c ON c.id = m.challenge_id
+    LEFT JOIN reading_day_policy policy ON policy.challenge_id = c.id
     LEFT JOIN commitments b ON b.membership_id = m.id AND m.status = 'approved'
       AND (b.effective_on IS NULL OR b.effective_on <= ?) AND (b.retired_on IS NULL OR b.retired_on > ?)
     LEFT JOIN library_book_progress p ON p.id = b.library_book_id AND p.user_id = m.user_id
@@ -63,7 +67,7 @@ async function readToday(db: DbClient, userId: number) {
       AND (m.status = 'pending' OR (c.start_date <= ? AND (c.end_date IS NULL OR c.end_date >= ?)))
     GROUP BY c.id, m.id, b.id
     ORDER BY c.created_at DESC, c.id DESC, b.id ASC`,
-    [date, date, date, date, date, date, userId, date, date],
+    [date, date, date, date, date, date, date, date, date, date, userId, date, date],
   ), listLibrary(db, userId)]);
   const creditedBooks = new Set<number>();
   const challenges = new Map<number, MiniAppTodayChallenge>();
