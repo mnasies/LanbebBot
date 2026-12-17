@@ -1,5 +1,6 @@
+import { applyD1Migrations } from './d1-migrations';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -32,8 +33,7 @@ export function testReadingDatabases(name: string, exercise: (t: TestContext, db
     const harness = await getPlatformProxy<{ DB: D1DatabaseLike }>({ configPath, persist: false, remoteBindings: false });
     t.after(() => harness.dispose());
     const db = createD1Db(harness.env.DB);
-    const sql = await readFile(new URL('../../migrations/0001_init.sql', import.meta.url), 'utf8');
-    await db.batch(sql.replace(/^--.*$/gm, '').split(';').map((part) => part.trim()).filter(Boolean).map((sql) => ({ sql })));
+    await applyD1Migrations(db);
     await exercise(t, db);
   });
 }

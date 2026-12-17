@@ -1,6 +1,7 @@
+import { applyD1Migrations } from './fixtures/d1-migrations';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -364,10 +365,8 @@ test('current Telegram workflow and EAT balances on local D1', {
     remoteBindings: false,
   });
   t.after(() => platform.dispose());
-  const schema = await readFile(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
-  const statements = schema.replace(/^--.*$/gm, '').split(';').map((sql) => sql.trim()).filter(Boolean);
   const db = createD1Db(platform.env.DB);
-  await db.batch(statements.map((sql) => ({ sql })));
+  await applyD1Migrations(db);
   await captureBaseline(t, db);
 });
 

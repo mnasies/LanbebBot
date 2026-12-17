@@ -1,5 +1,6 @@
+import { applyD1Migrations } from './fixtures/d1-migrations';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -106,7 +107,7 @@ async function exercise(db: DbClient) {
   const count = async (table: 'challenges' | 'memberships' | 'challenge_rules') =>
     (await db.get<{ count: number }>(`SELECT COUNT(*) AS count FROM ${table}`))?.count;
 
-  for (const invalid of [{ penaltyBirr: 0 }, { startDate: '2026-02-30' }, { minBooks: 51 }]) {
+  for (const invalid of [{ penaltyBirr: -1 }, { startDate: '2026-02-30' }, { minBooks: 51 }]) {
     assert.equal((await api(owner, '/api/challenges', { ...challengeForm, ...invalid })).status, 400);
   }
   assert.deepEqual(await Promise.all([count('challenges'), count('memberships'), count('challenge_rules')]), [0, 0, 0]);
@@ -280,7 +281,6 @@ test('Phase 4 chat/app parity, atomic saves and races on local D1', {
   const harness = await getPlatformProxy<{ DB: D1DatabaseLike }>({ configPath: config, persist: false, remoteBindings: false });
   t.after(() => harness.dispose());
   const db = createD1Db(harness.env.DB);
-  const schema = await readFile(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
-  await db.batch(schema.replace(/^--.*$/gm, '').split(';').map((sql) => sql.trim()).filter(Boolean).map((sql) => ({ sql })));
+  await applyD1Migrations(db);
   await exercise(db);
 });
