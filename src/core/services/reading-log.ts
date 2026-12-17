@@ -37,6 +37,7 @@ export interface LogReadingInput {
   logDate: string;
   pagesRead: number;
   note?: string | null;
+  preserveNote?: boolean;
 }
 
 export interface LogReadingResult {
@@ -188,6 +189,7 @@ export async function logReading(
     logDate: input.logDate,
     pagesRead: input.pagesRead,
     note: input.note,
+    preserveNote: input.preserveNote,
   });
 
   const logsOnDate = await getByMembershipAndDate(db, membership.id, input.logDate);

@@ -8,6 +8,7 @@ export interface UpsertReadingLogInput {
   logDate: string; // YYYY-MM-DD in EAT
   pagesRead: number;
   note?: string | null;
+  preserveNote?: boolean;
 }
 
 export async function getByKey(
@@ -77,7 +78,7 @@ export async function upsert(
     ON CONFLICT(membership_id, commitment_id, log_date)
     DO UPDATE SET
       pages_read = excluded.pages_read,
-      note = excluded.note,
+      note = CASE WHEN ? THEN reading_logs.note ELSE excluded.note END,
       updated_at = excluded.updated_at
     RETURNING *`,
     [
@@ -88,6 +89,7 @@ export async function upsert(
       cleanNote,
       now,
       now,
+      input.preserveNote ? 1 : 0,
     ]
   );
 

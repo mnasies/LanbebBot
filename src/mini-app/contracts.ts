@@ -58,6 +58,20 @@ export interface MiniAppReadingChallenges {
   challenges: Array<{ id: number; name: string }>;
 }
 
+export interface MiniAppTodayChallenge {
+  id: number;
+  name: string;
+  pending: boolean;
+  dailyTarget: number;
+  pagesToday: number;
+  books: Array<{ id: number; title: string; totalPages: number; pagesLogged: number; loggedToday: boolean }>;
+}
+
+export interface MiniAppToday {
+  date: string;
+  challenges: MiniAppTodayChallenge[];
+}
+
 export interface MiniAppReadingOptions {
   name: string;
   firstDate: string;
@@ -69,6 +83,11 @@ export interface MiniAppReadingOptions {
 export interface MiniAppLogEntry {
   pagesRead: number;
   note: string | null;
+}
+
+export interface MiniAppLogWrite {
+  pagesRead: number;
+  note?: string | null;
 }
 
 export interface MiniAppSavedLog {
