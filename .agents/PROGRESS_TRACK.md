@@ -303,3 +303,5 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Return readers to their originating view after saving, with a confirmation and refreshed progress. Remove duplicate navigation from Today, Library, and challenge details.
 - [x] Exercise profile navigation, filter persistence, both log types and challenge statistics in Chromium at 390px.
 - [x] Add a cumulative pages chart, weekday totals, most pages in a day and active-day percentage using the existing filtered daily data. Check empty, personal-only, combined and challenge results in Chromium.
+- [x] Restyle the mini app in plum, cream and citron with square controls, a compact masthead, responsive reading lists and a sticky top navigation. Group owner tools in Manage challenge.
+- [x] Verify the reading workflow, profile, filters, empty stats and group totals in Chromium at 320px, 390px and 1100px. Pass all 34 SQLite and local D1 checks.

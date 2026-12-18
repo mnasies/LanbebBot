@@ -93,7 +93,7 @@ function metrics(view: ReadingStats) {
   for (const [label, value, note] of [
     ['Active days', view.readingDays, `${rate}% of this period`],
     ['Best streak', view.bestStreak, 'consecutive days'],
-    ['Pages per active day', view.averagePages, 'daily average'],
+    ['Average pages', view.averagePages, 'per active day'],
     ['Most pages in a day', best?.pages ?? 0, best ? labelDate(best.date, weekdayDate) : 'No entries yet'],
   ] as const) {
     const item = element('div', 'stats-metric');
@@ -273,6 +273,8 @@ export function statsContent(view: ReadingStats, selection: StatsSelection, grou
     ? 'Totals include pages credited to this challenge. A group streak counts dates when anyone in the group read.'
     : 'Totals use the pages you logged across the selected sources. Dates use East Africa Time.'));
   if (!view.totalPages) content.append(element('p', 'notice', 'No reading pages in this period yet.'));
-  content.append(readingCalendar(view.days), weeklyPages(view.days), weekdayPages(view.days), dataTable(view.days));
+  const charts = element('div', 'stats-charts');
+  charts.append(readingCalendar(view.days), weeklyPages(view.days), weekdayPages(view.days), dataTable(view.days));
+  content.append(charts);
   return content;
 }

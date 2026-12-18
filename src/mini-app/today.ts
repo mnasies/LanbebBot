@@ -2,10 +2,9 @@ import type { MiniAppToday, MiniAppTodayChallenge } from './contracts';
 import { button, element } from './dom.js';
 import { editionCover } from './book-art.js';
 
-function progressCard(title: string, position: number, total: number, action: HTMLButtonElement, source?: string) {
+function progressCard(title: string, position: number, total: number, action: HTMLButtonElement) {
   const card = element('article', 'reading-summary today-book');
   const text = element('div', 'book-card-text');
-  if (source) text.append(element('p', 'book-source', source));
   const bar = element('progress');
   bar.max = total;
   bar.value = position;
@@ -25,14 +24,15 @@ interface TodayActions {
 
 export function todayContent(view: MiniAppToday, actions: TodayActions): DocumentFragment {
   const content = document.createDocumentFragment();
-  content.append(element('p', 'detail-state', `${view.date} · East Africa Time`));
   if (!view.challenges.length && !view.personalBooks.length) {
     const controls = element('div', 'form-actions');
     controls.append(
       button('Add a personal book', actions.addBook, 'primary-button'),
       button('Browse challenges', actions.browse, 'secondary-button'),
     );
-    content.append(element('p', 'notice', 'Track a personal book or join a reading challenge.'), controls);
+    const empty = element('section', 'start-reading');
+    empty.append(element('h3', undefined, 'Start reading'), element('p', 'detail-state', 'Add a book to track your pages, or join a challenge to read with others.'), controls);
+    content.append(empty);
   }
 
   const challenges = [...view.challenges].sort((a, b) => Number(isDue(b)) - Number(isDue(a)));
@@ -58,9 +58,14 @@ export function todayContent(view: MiniAppToday, actions: TodayActions): Documen
     }
     content.append(section);
   }
-  for (const book of view.personalBooks) {
-    content.append(progressCard(book.title, book.position, book.totalPages,
-      button('Log privately', () => actions.personal(book.id), 'primary-button'), 'Personal reading'));
+  if (view.personalBooks.length) {
+    const personal = element('section', 'today-challenge');
+    personal.append(element('h3', undefined, 'Personal reading'));
+    for (const book of view.personalBooks) {
+      personal.append(progressCard(book.title, book.position, book.totalPages,
+        button('Log privately', () => actions.personal(book.id), 'primary-button')));
+    }
+    content.append(personal);
   }
   return content;
 }

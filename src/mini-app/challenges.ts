@@ -1,7 +1,7 @@
 import type {
   MiniAppAccount, ChallengeRole, MiniAppChallengeDetails, MiniAppChallengeList, MiniAppChallengeSummary,
   MiniAppError, MiniAppJoinRequest, MiniAppPublicPage,
-  MiniAppLogEntry, MiniAppReadingChallenges, MiniAppReadingOptions, MiniAppSavedLog, MiniAppToday,
+  MiniAppLogEntry, MiniAppReadingOptions, MiniAppSavedLog, MiniAppToday,
   MiniAppMemberDetails, MiniAppMemberProgress,
   MiniAppBalances, MiniAppChallengeBalance,
   MiniAppChallengeAction, MiniAppLibraryBook, MiniAppLibraryDetail, MiniAppPersonalEntry,
@@ -319,6 +319,12 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
         element('p', 'detail-state', item.acceptingApplications ? 'Accepting applications' : 'Applications closed'),
       );
       if (notice) panel.append(element('p', 'notice', notice));
+      const members = element('div', 'form-actions');
+      members.append(
+        button(`Pending requests (${item.pendingCount})`, () => showQueue(id, refresh, item.reviewingApplications), 'secondary-button'),
+        button('Invite links', () => showInvites(item, refresh), 'secondary-button'),
+      );
+      panel.append(members);
       if (!item.archivedOn) {
         panel.append(button('Edit details', () => {
           const { form, values } = challengeDetailsForm(item);
@@ -372,14 +378,16 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
       row.append(element('dt', undefined, label), element('dd', undefined, value));
       facts.append(row);
     }
+    const info = element('details', 'challenge-rules');
+    info.open = item.role === 'visitor';
+    info.append(element('summary', undefined, 'Challenge rules and details'), facts);
     if (item.rules.length > 0) {
-      panel.append(facts, element('h3', undefined, 'Rules'));
+      info.append(element('h3', undefined, 'Rules'));
       const rules = element('ul', 'rules');
       for (const rule of item.rules) rules.append(element('li', undefined, ruleLabel(rule)));
-      panel.append(rules);
-    } else {
-      panel.append(facts);
+      info.append(rules);
     }
+    panel.append(info);
 
     if (item.role === 'pending') {
       panel.append(element('p', 'notice', 'Your join request is waiting for the owner’s approval.'));
@@ -391,15 +399,16 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
     if ((item.needsInitialBooks && item.reviewingApplications) || (item.role === 'visitor' && item.acceptingApplications)) {
       const joining = item.role === 'visitor';
       panel.append(button(joining ? 'Request to join' : 'Set up your books',
-        () => showBooks(item, reload, () => openChallenge(
-          item.id, showMine, joining ? 'Join request sent.' : 'Books saved.',
-        ), invite),
+        () => showBooks(item, reload, () => {
+          if (invite) openChallenge(item.id, showMine, joining ? 'Join request sent.' : 'Books saved.');
+          else returnAfterSave(reload, joining ? 'Join request sent.' : 'Books saved.');
+        }, invite),
         'primary-button'));
     }
     if ((item.role === 'owner' || item.role === 'member') && item.reviewingApplications && !item.needsInitialBooks) {
       panel.append(button('Log reading', () => showReading(item, reload), 'primary-button'));
       if (item.penaltyBirr === 0 || item.finalizedDaysFrom) panel.append(button('Switch a book', () => showSwitchBooks(item, reload), 'secondary-button'));
-    } else if ((item.role === 'owner' || item.role === 'member') && item.finalizedDaysFrom && !item.needsInitialBooks) {
+    } else if ((item.role === 'owner' || item.role === 'member') && (item.finalizedDaysFrom || (item.status === 'active' && !item.archivedOn)) && !item.needsInitialBooks) {
       panel.append(button('Edit open reading dates', () => showReading(item, reload), 'secondary-button'));
     }
     if (item.role === 'owner' || item.role === 'member') {
@@ -411,10 +420,7 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
     }
     if (item.role === 'owner') {
       panel.append(button('Manage challenge', () => showManage(item.id, reload), 'secondary-button'));
-      panel.append(button('Invite links', () => showInvites(item, reload), 'secondary-button'));
-      panel.append(button(
-        `Pending requests (${item.pendingCount})`, () => showQueue(item.id, reload, item.reviewingApplications), 'secondary-button',
-      ));
+
     }
     if (item.role === 'member' && item.canChangeParticipation) {
       panel.append(button('Leave challenge', () => confirmParticipation(item.id, 'leave', reload), 'back-button'));
@@ -606,13 +612,19 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
   function showToday() {
     select('today');
     void show('Today', () => request<MiniAppToday>('/api/me/today'), (view, heading) => {
-      heading.parentElement?.classList.add('today-heading');
+      const header = heading.parentElement!;
+      header.classList.add('today-heading');
+      const date = element('time', 'today-date', new Intl.DateTimeFormat(undefined, {
+        weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC',
+      }).format(new Date(view.date + 'T00:00:00Z')) + ' · EAT');
+      date.dateTime = view.date;
+      header.append(date);
       const notices = button('Notifications', () => showInbox(), 'secondary-button notice-link');
       if (view.pendingReminders) {
         notices.append(element('span', 'notice-count', String(view.pendingReminders)));
         notices.setAttribute('aria-label', `Notifications, ${view.pendingReminders} reading reminders`);
       }
-      heading.parentElement?.append(notices);
+      header.append(notices);
       panel.append(todayContent(view, {
         open: (item) => openChallenge(item.id, showToday),
         log: (item, bookId) => showReading(item, showToday, bookId),
@@ -667,7 +679,6 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
       controls.append(
         button('Create Challenge', () => showCreate(), 'primary-button'),
         button('Browse challenges', () => showBrowse(0), 'secondary-button'),
-        button('Log reading', () => showLogSelection(showMine), 'secondary-button'),
       );
       panel.append(controls);
       if (!challenges.length && !declined?.length) {
@@ -715,20 +726,6 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
         panel.append(pagination);
       }
     }, backToList);
-  }
-
-  function showLogSelection(back: () => void) {
-    void show('Log Reading', () => request<MiniAppReadingChallenges>('/api/me/loggable-challenges'), ({ challenges }) => {
-      if (!challenges.length) {
-        panel.append(element('p', 'notice', 'Join or create an active challenge to log reading.'));
-        return;
-      }
-      const list = element('div', 'challenge-list');
-      for (const item of challenges) {
-        list.append(button(item.name, () => showReading(item, () => showLogSelection(back)), 'challenge-card'));
-      }
-      panel.append(list);
-    }, back);
   }
 
   function showMembers(item: MiniAppChallengeDetails, back: () => void, pageIndex = 0) {
