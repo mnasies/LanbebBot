@@ -1,5 +1,6 @@
 import type { MiniAppMemberDetails, MiniAppMemberProgress } from './contracts';
 import { button, element } from './dom.js';
+import { editionCover } from './book-art.js';
 
 function todayLabel(pages: number, target: number, active: boolean) {
   if (active && target > 0) return `Today ${pages}/${target} pages`;
@@ -26,7 +27,9 @@ export function memberList({ members }: MiniAppMemberProgress, active: boolean, 
     if (active) {
       for (const book of member.books) {
         const group = element('div', 'member-book');
-        group.append(element('h4', undefined, book.title), ...sharedPosition(book));
+        const text = element('div', 'book-card-text');
+        text.append(element('h4', 'book-title', book.title), ...sharedPosition(book));
+        group.append(editionCover(book.title), text);
         row.append(group);
       }
     }
@@ -46,12 +49,14 @@ export function memberDetails(data: MiniAppMemberDetails, active: boolean): Docu
   );
   if (!data.books.length) content.append(element('p', 'notice', 'No book commitments yet.'));
   for (const book of data.books) {
-    const group = element('section', 'reading-summary');
-    group.append(
-      element('h4', undefined, book.title),
+    const group = element('section', 'reading-summary edition-summary');
+    const text = element('div', 'book-card-text');
+    text.append(
+      element('h4', 'book-title', book.title),
       ...sharedPosition(book),
       element('p', 'detail-state', `Pace: ${book.pagesPerDay} pages/day`),
     );
+    group.append(editionCover(book.title), text);
     content.append(group);
   }
   content.append(element('h3', undefined, 'Recent reading logs'));

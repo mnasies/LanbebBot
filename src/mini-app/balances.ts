@@ -46,9 +46,11 @@ export function challengeBalance(view: MiniAppChallengeBalance): DocumentFragmen
   if (!view.memberBalances.length) content.append(element('p', 'notice', 'No other approved members yet.'));
   for (const member of view.memberBalances) {
     const row = element('section', 'reading-summary');
+    const heading = element('div', 'balance-direction');
     const title = member.net > 0 ? `You owe ${member.name}`
       : member.net < 0 ? `${member.name} owes you` : `Even with ${member.name}`;
-    row.append(element('h4', undefined, title + ' · ' + etb(member.net)));
+    heading.append(element('h4', undefined, title), element('strong', 'balance-value', etb(member.net)));
+    row.append(heading);
     if (member.net !== 0) {
       row.append(element('p', 'detail-state', `Before offsetting: ${etb(member.owedToOther)} owed by you · ${etb(member.owedFromOther)} owed to you`));
     }

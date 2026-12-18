@@ -461,6 +461,41 @@ button:disabled { opacity: 0.52; cursor: default; }
 }
 .history-filters { padding: 0.7rem; border: 1px solid var(--line); }
 .quick-log fieldset { background: transparent; }
+.challenge-subtitle, .balance-direction {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+}
+.challenge-subtitle { margin-top: 0.55rem; color: var(--muted); font-size: 0.84rem; }
+.challenge-subtitle .status-pill { text-align: left; }
+.status-pill[data-state="active"] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+}
+.status-pill[data-state="closed"] {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 12%, var(--surface));
+}
+.balance-direction { justify-content: space-between; }
+.balance-value { color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.member-book {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.65rem;
+}
+.member-book .edition-cover { width: 2.4rem; }
+.member-book .edition-cover::before { inset: 0.38rem 0.3rem 0.45rem 0.47rem; }
+.member-book .edition-cover::after { font-size: 1.15rem; }
+.edition-summary .book-title, .member-book .book-title { font: 700 1.1rem/1.18 var(--serif); }
+.form-feedback:not(:empty), .log-confirmation {
+  color: var(--text);
+  background: var(--surface);
+  border-radius: 0.75rem;
+  padding: 0.65rem 0.75rem;
+}
+.form-feedback input { max-width: 100%; }
 .log-date > summary { color: var(--accent); cursor: pointer; font-size: 0.875rem; padding: 0.35rem 0; }
 .log-date[open] > summary { margin-bottom: 0.5rem; }
 .quick-log .reading-book { font-weight: 650; }

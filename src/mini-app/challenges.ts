@@ -53,9 +53,12 @@ function summaryCard(item: MiniAppChallengeSummary, open: () => void): HTMLButto
   const card = button('', open, 'challenge-card');
   const title = element('span', 'challenge-name', item.name);
   const meta = element('span', 'challenge-meta', `${visibility(item)} · ${penaltyLabel(item.penaltyBirr)}`);
-  card.append(title, meta, element(
+  const badge = element(
     'span', 'status-pill', item.role === 'visitor' || item.status !== 'active' || item.archivedOn ? statusLabel(item) : roles[item.role]
-  ));
+  );
+  badge.dataset['state'] = item.archivedOn ? 'closed' : item.status === 'ended' ? 'closed'
+    : item.status === 'paused' || item.role === 'pending' ? 'waiting' : 'active';
+  card.append(title, meta, badge);
   return card;
 }
 
@@ -336,9 +339,10 @@ export function showChallenges(token: string, closeApp?: () => void): void {
 
   function detail(item: MiniAppChallengeDetails, title: HTMLElement, reload: () => void, invite?: string) {
     title.textContent = item.name;
-    panel.append(element('p', 'detail-state', [
-      visibility(item), statusLabel(item), roles[item.role],
-    ].filter(Boolean).join(' · ')));
+    const subtitle = element('p', 'challenge-subtitle');
+    subtitle.append(element('span', 'status-pill', statusLabel(item)),
+      element('span', undefined, [visibility(item), roles[item.role]].filter(Boolean).join(' · ')));
+    panel.append(subtitle);
     if (item.description) panel.append(element('p', 'description', item.description));
 
     const facts = element('dl', 'challenge-facts');
@@ -355,13 +359,13 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       row.append(element('dt', undefined, label), element('dd', undefined, value));
       facts.append(row);
     }
-    panel.append(facts, element('h3', undefined, 'Rules'));
     if (item.rules.length > 0) {
+      panel.append(facts, element('h3', undefined, 'Rules'));
       const rules = element('ul', 'rules');
       for (const rule of item.rules) rules.append(element('li', undefined, ruleLabel(rule)));
       panel.append(rules);
     } else {
-      panel.append(element('p', 'notice', 'No additional rules.'));
+      panel.append(facts);
     }
 
     if (item.role === 'pending') {
