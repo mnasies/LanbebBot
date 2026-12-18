@@ -305,3 +305,4 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Add a cumulative pages chart, weekday totals, most pages in a day and active-day percentage using the existing filtered daily data. Check empty, personal-only, combined and challenge results in Chromium.
 - [x] Restyle the mini app in plum, cream and citron with square controls, a compact masthead, responsive reading lists and a sticky top navigation. Group owner tools in Manage challenge.
 - [x] Verify the reading workflow, profile, filters, empty stats and group totals in Chromium at 320px, 390px and 1100px. Pass all 34 SQLite and local D1 checks.
+- [x] Deploy revision `4bcce1e` to the staging test bot as Worker version `52469e05-ee62-4d94-9a1c-2eadc2a0c2a4`. Verify deployed assets, health, signed access, webhook, reminder saves and private reading totals.
