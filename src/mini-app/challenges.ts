@@ -15,7 +15,7 @@ import { memberDetails, memberList } from './member-progress.js';
 import { balanceSummary, challengeBalance } from './balances.js';
 import { bookProgress, historyEntries, historyFilters, type HistorySelection } from './library.js';
 import { readingDayCards, adjustmentForm } from './reading-days.js';
-import { noticeCards, reminderForm, type Inbox } from './notices.js';
+import { noticeCards, reminderCards, reminderForm, type Inbox } from './notices.js';
 import { inviteCards, inviteForm } from './invites.js';
 import { editionCover } from './book-art.js';
 import { statsContent, type ReadingStats, type StatsSelection } from './reading-stats.js';
@@ -451,8 +451,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       sections.append(tab);
     }
     panel.append(sections);
-    panel.append(button('Reading Stats', () => showStats(active === 'History'
-      ? () => showHistory() : () => showLibrary(active)), 'back-button stats-link'));
+    panel.append(button('Reading Stats', () => showStats(back), 'back-button stats-link'));
   }
 
   function showStats(back: () => void, selection: StatsSelection = { weeks: '12', source: 'all' }, challengeId?: number) {
@@ -587,7 +586,12 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     select('today');
     void show('Today', () => request<MiniAppToday>('/api/me/today'), (view, heading) => {
       heading.parentElement?.classList.add('today-heading');
-      heading.parentElement?.append(button('Notifications', () => showInbox(), 'secondary-button notice-link'));
+      const notices = button('Notifications', () => showInbox(), 'secondary-button notice-link');
+      if (view.pendingReminders) {
+        notices.append(element('span', 'notice-count', String(view.pendingReminders)));
+        notices.setAttribute('aria-label', `Notifications, ${view.pendingReminders} reading reminders`);
+      }
+      heading.parentElement?.append(notices);
       panel.append(todayContent(view, {
         open: (item) => openChallenge(item.id, showToday),
         log: (item, bookId) => showReading(item, showToday, bookId),
@@ -612,6 +616,10 @@ export function showChallenges(token: string, closeApp?: () => void): void {
             method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hour: value() }),
           }), back, back);
       }, 'secondary-button'));
+      if (inbox.reminders.length) panel.append(reminderCards(inbox.reminders, (item) => {
+        if (item.challengeId === null) showPersonalReading(item.bookId, back, item.date);
+        else showReading({ id: item.challengeId, name: item.challengeName ?? 'Challenge' }, back, item.bookId, item.date);
+      }));
       panel.append(noticeCards(inbox, (notice) => {
         void request(`${path}/${notice.id}`, { method: 'PUT' }).catch(() => {});
         if (notice.kind === 'missed') {
@@ -764,6 +772,13 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       if (!options.books.length) {
         panel.append(element('p', 'notice', 'Set up your books to start logging.'));
         panel.append(button('Open challenge', () => openChallenge(item.id, back), 'primary-button'));
+        return;
+      }
+      if (logDate && (logDate < options.firstDate || logDate > options.lastDate || (bookId !== undefined
+        && !options.books.some((book) => book.id === bookId && (!book.firstDate || book.firstDate <= logDate)
+          && (!book.lastDate || book.lastDate >= logDate))))) {
+        panel.append(element('p', 'notice', 'This book or reading date is no longer available. Open the reading form to choose an available date.'),
+          button('Open reading form', () => showReading(item, back), 'secondary-button'));
         return;
       }
 

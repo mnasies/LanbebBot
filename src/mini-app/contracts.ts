@@ -124,6 +124,16 @@ export interface MiniAppToday {
   date: string;
   challenges: MiniAppTodayChallenge[];
   personalBooks: MiniAppLibraryBook[];
+  pendingReminders?: number;
+}
+
+export interface MiniAppReadingReminder {
+  date: string;
+  relative: 'today' | 'yesterday';
+  challengeId: number | null;
+  challengeName: string | null;
+  bookId: number;
+  bookTitle: string;
 }
 
 export interface MiniAppReadingOptions {

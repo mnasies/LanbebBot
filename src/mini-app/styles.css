@@ -566,6 +566,24 @@ button:disabled { opacity: 0.52; cursor: default; }
 .stats-table { width: 100%; margin-top: 0.55rem; border-collapse: collapse; font-size: 0.84rem; }
 .stats-table :is(th, td) { padding: 0.38rem 0.2rem; text-align: left; border-bottom: 1px solid var(--line); }
 .stats-table :is(th, td):last-child { text-align: right; }
+.notice-link { display: inline-flex; align-items: center; gap: 0.4rem; }
+.notice-count {
+  min-width: 1.2rem;
+  box-sizing: border-box;
+  padding: 0.05rem 0.23rem;
+  border-radius: 1rem;
+  background: var(--button);
+  color: var(--on-button);
+  font-size: 0.68rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.reading-reminders { margin-top: 0.85rem; }
+.reading-reminders > h3 { font-size: 1rem; }
+.reminder-card { border-inline-start: 0.24rem solid var(--accent); }
+.reminder-card h4 { margin-top: 0.35rem; font: 700 1.18rem/1.2 var(--serif); }
+.reminder-card .reminder-context { margin-top: 0; color: var(--accent); font-size: 0.78rem; font-weight: 700; }
+.reminder-card .primary-button { margin-top: 0.65rem; }
 .log-date > summary { color: var(--accent); cursor: pointer; font-size: 0.875rem; padding: 0.35rem 0; }
 .log-date[open] > summary { margin-bottom: 0.5rem; }
 .quick-log .reading-book { font-weight: 650; }
