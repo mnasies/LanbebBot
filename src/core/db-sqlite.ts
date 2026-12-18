@@ -118,6 +118,9 @@ export function initSqliteSchema(db: Database.Database): void {
     if (!periods) {
       db.exec(readFileSync(new URL('../../migrations/0006_participation_and_invites.sql', import.meta.url), 'utf8'));
     }
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'reader_preferences'").get()) {
+      db.exec(readFileSync(new URL('../../migrations/0007_reader_preferences.sql', import.meta.url), 'utf8'));
+    }
   }).immediate();
 }
 

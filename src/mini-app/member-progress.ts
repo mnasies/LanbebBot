@@ -17,12 +17,14 @@ function sharedPosition(book: MiniAppMemberDetails['books'][number]) {
   return [text, bar];
 }
 
-export function memberList({ members }: MiniAppMemberProgress, active: boolean, open: (id: number, name: string) => void): HTMLElement {
+export function memberList({ members }: MiniAppMemberProgress, active: boolean, open: (id: number, name: string) => void, profile: (id: number) => void): HTMLElement {
   if (!members.length) return element('p', 'notice', 'There are no approved members yet.');
   const list = element('div', 'challenge-list');
   for (const member of members) {
     const row = element('article', 'reading-summary member-summary');
-    row.append(element('h3', undefined, member.name),
+    const heading = element('h3');
+    heading.append(button(member.name, () => profile(member.readerId), 'history-book-link'));
+    row.append(heading,
       element('p', 'detail-state', todayLabel(member.todayPagesLogged, member.dailyTarget, active)));
     if (active) {
       for (const book of member.books) {

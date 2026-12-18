@@ -626,3 +626,6 @@ button:disabled { opacity: 0.55; cursor: default; }
 .action-list button::after { content: '›'; font-size: 1.1rem; }
 .history-filter-panel { margin-block: 0.7rem; }
 .history-filter-panel summary { cursor: pointer; width: fit-content; padding-block: 0.45rem; color: var(--accent); font-weight: 650; }
+.account-actions { display: flex; align-items: center; gap: 0.4rem; }
+#settings { min-height: 2.5rem; padding: 0.3rem 0.5rem; font-size: 0.83rem; color: var(--accent); border: 1px solid var(--line); background: transparent; }
+#settings[aria-pressed="true"] { background: var(--marker); color: var(--marker-ink); }

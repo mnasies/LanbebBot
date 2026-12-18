@@ -31,7 +31,7 @@ export function formatBirr(amount: number): string {
 
 export function formatUserLabel(user: User | null): string {
   if (!user) return 'Unknown';
-  const name = user.last_name ? `${user.first_name} ${user.last_name}` : user.first_name;
+  const name = user.display_name || (user.last_name ? `${user.first_name} ${user.last_name}` : user.first_name);
   return user.username ? `${name} (@${user.username})` : name;
 }
 

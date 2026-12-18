@@ -1,6 +1,7 @@
 // Domain types and interfaces.
 
 export interface User {
+  display_name?: string | null;
   id: number;
   telegram_id: number;
   first_name: string;

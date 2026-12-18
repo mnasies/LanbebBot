@@ -1,3 +1,4 @@
+import { readerSettings, saveSettings, publicProfile } from './mini-app-profiles';
 import { libraryRoute, runLibrary } from './mini-app-library';
 import type { DbClient } from '../core/db';
 import type { TelegramJoinApi } from '../bot/join-notifications';
@@ -108,11 +109,13 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
   const dayChallenge = readingDayRoute(path);
   const notices = noticesRoute(path);
   const stats = statsRoute(path);
+  const profile = /^\/api\/readers\/([1-9]\d*)$/.exec(path);
+  const settings = path === '/api/me/settings';
   const isPost = path === '/api/session' || path === '/api/invites/preview';
-  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member || balance || stats);
+  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member || balance || stats || profile || settings);
   if (!isPost && !isGet && !challengeWrite && !logging && !library && !dayChallenge && !notices) return json({ error: 'not_found' }, 404);
   const allow = library?.allow ?? logging?.allow ?? challengeWrite?.allow ?? notices?.allow
-    ?? (dayChallenge ? 'GET, POST' : isPost ? 'POST' : 'GET');
+    ?? (settings ? 'GET, PUT' : dayChallenge ? 'GET, POST' : isPost ? 'POST' : 'GET');
   if (!allow.split(', ').includes(request.method)) return json({ error: 'method_not_allowed' }, 405, allow);
 
   const token = options.botToken?.trim();
@@ -131,6 +134,16 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     const id = await readMiniAppSession(request.headers.get('Authorization'), secret);
     const user = id ? await findById(options.db, id) : null;
     if (!user) return json({ error: 'invalid_session' }, 401);
+
+    if (settings) {
+      const result = request.method === 'GET' ? await readerSettings(options.db, user.id)
+        : await saveSettings(options.db, user.id, await readBody(request, maxFormRequestBytes));
+      return result ? json(result) : json({ error: 'invalid_field' }, 400);
+    }
+    if (profile) {
+      const result = await publicProfile(options.db, user.id, Number(profile[1]));
+      return result ? json(result) : json({ error: 'not_found' }, 404);
+    }
 
     if (library) {
       const body = request.method === 'GET' ? null : await readBody(request, maxFormRequestBytes);
@@ -209,6 +222,9 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
 
     return json({
       id: user.id,
+      ...(options.botUsername ? { botUsername: options.botUsername } : {}),
+      ...(await options.db.get('SELECT 1 FROM reader_preferences WHERE user_id=?', [user.id])
+        ? { settings: await readerSettings(options.db, user.id) } : {}),
       firstName: user.first_name,
       lastName: user.last_name,
       username: user.username,

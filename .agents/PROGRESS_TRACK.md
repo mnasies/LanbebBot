@@ -310,3 +310,4 @@ The Today screen derives position from each book commitment’s reading entries.
 ## Launch features
 
 - [x] Keep browser events out of navigation callbacks, collapse history filters, and organize challenge actions as vertical menus.
+- [x] Add account settings, authenticated reader profiles with server-enforced book visibility, and a challenge contribution dashboard with owner-only activity details.

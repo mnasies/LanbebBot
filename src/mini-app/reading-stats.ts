@@ -5,6 +5,7 @@ export interface ReadingStats {
   today: string;
   days: Array<{ date: string; pages: number }>;
   challenges: Array<{ id: number; name: string; archivedOn: string | null }>;
+  members?: Array<{ name: string; pages: number; activeDays?: number; lastRead?: string | null }>;
   totalPages: number;
   readingDays: number;
   bestStreak: number;
@@ -273,6 +274,30 @@ export function statsContent(view: ReadingStats, selection: StatsSelection, grou
     ? 'Totals include pages credited to this challenge. A group streak counts dates when anyone in the group read.'
     : 'Totals use the pages you logged across the selected sources. Dates use East Africa Time.'));
   if (!view.totalPages) content.append(element('p', 'notice', 'No reading pages in this period yet.'));
+  if (view.members?.length) {
+    const section = element('section', 'stats-section');
+    const owner = view.members[0]?.activeDays !== undefined;
+    section.append(element('h3', undefined, owner ? 'Owner dashboard' : 'Member contributions'));
+    const table = element('table', 'stats-table');
+    const header = table.createTHead().insertRow();
+    for (const label of owner ? ['Reader', 'Pages', 'Active days', 'Last read'] : ['Reader', 'Pages']) {
+      const column = element('th', undefined, label);
+      column.scope = 'col';
+      header.append(column);
+    }
+    const body = table.createTBody();
+    for (const member of view.members) {
+      const row = body.insertRow();
+      row.insertCell().textContent = member.name;
+      row.insertCell().textContent = number.format(member.pages);
+      if (owner) {
+        row.insertCell().textContent = number.format(member.activeDays ?? 0);
+        row.insertCell().textContent = member.lastRead ? labelDate(member.lastRead) : '—';
+      }
+    }
+    section.append(table);
+    content.append(section);
+  }
   const charts = element('div', 'stats-charts');
   charts.append(readingCalendar(view.days), weeklyPages(view.days), weekdayPages(view.days), dataTable(view.days));
   content.append(charts);

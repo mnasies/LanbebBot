@@ -31,7 +31,7 @@ export async function memberProgress(
     const size = 8;
     const items = await listChallengeMembersProgress(db, challengeId, { limit: size + 1, offset: page * size });
     return { hasNext: items.length > size, members: items.slice(0, size).map((item) => ({
-      id: item.membership.id, name: formatUserLabel(item.user),
+      id: item.membership.id, readerId: item.membership.user_id, name: formatUserLabel(item.user),
       dailyTarget: item.dailyTarget, todayPagesLogged: item.todayPagesLogged,
       books: item.activeBooks.map(memberBook),
     })) };

@@ -1,4 +1,22 @@
+export interface ReaderSettings {
+  displayName: string;
+  bio: string;
+  timezone: string;
+  theme: 'auto' | 'light' | 'dark';
+  publicBooks: boolean;
+  reminderHour: number | null;
+}
+
+export interface ReaderProfile {
+  name: string;
+  bio: string;
+  username: string | null;
+  books: Array<{ title: string; author: string | null; totalPages: number }>;
+}
+
 export interface MiniAppAccount {
+  settings?: ReaderSettings;
+  botUsername?: string;
   id: number;
   firstName: string;
   lastName: string | null;
@@ -164,7 +182,7 @@ export interface MiniAppSavedLog {
 }
 
 export interface MiniAppMemberProgress {
-  members: Array<{ id: number; name: string; dailyTarget: number; todayPagesLogged: number; books: MiniAppMemberDetails['books'] }>;
+  members: Array<{ id: number; readerId: number; name: string; dailyTarget: number; todayPagesLogged: number; books: MiniAppMemberDetails['books'] }>;
   hasNext: boolean;
 }
 

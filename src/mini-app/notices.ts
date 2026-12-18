@@ -77,18 +77,3 @@ export function reminderCards(reminders: MiniAppReadingReminder[], open: (item: 
   return list;
 }
 
-export function reminderForm(hour: number | null) {
-  const form = element('form', 'challenge-form');
-  const label = element('label', 'form-field', 'Daily reading reminder (EAT)');
-  const select = element('select');
-  for (let index = -1; index <= 23; index++) {
-    const option = element('option', undefined, index < 0 ? 'Off' : `${String(index).padStart(2, '0')}:00`);
-    option.value = String(index);
-    select.append(option);
-  }
-  select.value = String(hour ?? -1);
-  label.append(select);
-  form.append(label, element('p', 'detail-state',
-    'Today’s reminder starts at this hour. Yesterday stays available while you can still report it.'));
-  return { form, value: () => select.value === '-1' ? null : Number(select.value) };
-}

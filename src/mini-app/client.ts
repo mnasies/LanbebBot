@@ -1,4 +1,4 @@
-import type { MiniAppAccount, MiniAppSession } from './contracts';
+import type { MiniAppAccount, MiniAppSession, ReaderSettings } from './contracts';
 import { showChallenges } from './challenges.js';
 
 declare global {
@@ -17,8 +17,11 @@ const profile = document.querySelector<HTMLElement>('#profile')!;
 const initial = document.querySelector<HTMLElement>('#profile-initial')!;
 
 const webApp = window.Telegram?.WebApp;
+let preference: ReaderSettings['theme'] = 'auto';
 function syncColorScheme() {
-  if (webApp?.colorScheme) document.documentElement.dataset['theme'] = webApp.colorScheme;
+  const theme = preference === 'auto' ? webApp?.colorScheme : preference;
+  if (theme) document.documentElement.dataset['theme'] = theme;
+  else delete document.documentElement.dataset['theme'];
 }
 syncColorScheme();
 webApp?.onEvent?.('themeChanged', syncColorScheme);
@@ -51,11 +54,17 @@ async function showAccount(): Promise<void> {
     }
     if (!response.ok) throw new Error('Account unavailable');
     const account = await response.json() as MiniAppAccount;
-    const name = [account.firstName, account.lastName].filter(Boolean).join(' ');
-    initial.textContent = Array.from(name)[0]?.toLocaleUpperCase() ?? 'L';
+    function applySettings(settings?: ReaderSettings) {
+      preference = settings?.theme ?? 'auto';
+      const name = settings?.displayName || account.firstName;
+      initial.textContent = Array.from(name)[0]?.toLocaleUpperCase() ?? 'L';
+      syncColorScheme();
+    }
+    applySettings(account.settings);
     profile.hidden = false;
+    document.querySelector<HTMLButtonElement>('#settings')!.hidden = false;
     status.hidden = true;
-    showChallenges(token, account);
+    showChallenges(token, account, applySettings);
   } catch {
     status.textContent = 'Lanbeb could not load your account. Close and reopen it to try again.';
   }

@@ -10,7 +10,7 @@ export async function findByTelegramId(
 }
 
 export async function findById(db: DbClient, id: number): Promise<User | null> {
-  return db.get<User>('SELECT * FROM users WHERE id = ?', [id]);
+  return db.get<User>('SELECT u.*, p.display_name FROM users u LEFT JOIN reader_preferences p ON p.user_id=u.id WHERE u.id=?', [id]);
 }
 
 export async function createOrUpdate(
