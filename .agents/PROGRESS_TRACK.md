@@ -278,6 +278,8 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Add rotating prompts and open the matching book and date directly from Notifications.
 - [x] Verify opt-out, scheduled hour, midnight, paused dates, zero-page saves, and positive corrections on SQLite and local D1.
 - [x] Verify that the actual editor opens yesterday and the reminder clears after saving in phone-width Chromium. Recheck both themes and the wider layout.
+- [x] Pass all 34 SQLite and local D1 regression checks, including the isolated backup restore.
+- [x] Deploy Worker version `cc0cb0f7` to the test bot. Verify signed access, private totals, zero and positive saves, assets, and the webhook.
 
 ---
 
