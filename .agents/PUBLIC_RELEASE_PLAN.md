@@ -21,7 +21,7 @@ The first milestone moves the current bot workflows into a Telegram Mini App wit
 ### Notify the whole challenge when a member logs zero pages
 
 - Once the grace period expires with zero pages recorded, create a notice for every currently approved member of that challenge, including the reader who missed it. Tell users during joining that the challenge shares these notices. Keep the text short, with the reader’s display name, reading date, and a link to challenge progress. Keep book notes and individual balances out of the notice.
-- Store one event per challenge, member, and day, with a separate delivery record per recipient. Recheck access before delivery. Send through the bot’s private chat and keep a corresponding in-app notice for members who cannot receive the message. Ask for Telegram messaging access during onboarding where needed. Personal reminder settings are separate from challenge notices. [Telegram Mini App messaging permissions](https://core.telegram.org/bots/webapps#initializing-mini-apps)
+- Store one notice per recipient, challenge, member, and day. Recheck access when the recipient opens it. Put notices in the Mini App inbox. Keep personal reminder settings separate from group notices.
 - Apply the same rule to penalty-free challenges. Skip dates before notification rollout, pending days, excused days, and members who had no eligible target. A later correction updates the displayed status and links back to the revised result.
 
 ## Stage 1 — Migrate the existing bot to the Mini App
@@ -41,10 +41,10 @@ Follow the [Mini App migration plan](MINI_APP_MIGRATION_PLAN.md). It covers the 
 ## Stage 3 — Ship creation, ownership, enrollment, and zero-penalty mode
 
 1. Extend the migrated challenge creation and owner screens. Default new challenges to **No penalty** and preserve existing penalty amounts. Update both database paths to accept zero. Let an owner enter an optional end date and validate it against the start date. [Current challenge creation](../src/core/services/challenge.ts#L45) · [Current schema](../migrations/0001_init.sql)
-2. Model enrollment separately from challenge status. Track pause, resume, end, archive, and restore dates. Archive paused or ended challenges and restore them to that state. Allow deletion of an unused challenge after explicit confirmation, with a server-side check for other membership or request records, logs, or balances at the time of deletion.
+2. Model enrollment separately from challenge status. Track pause, resume, end, archive, and restore dates. Use archive and restore for all challenges, preserving reading history and balances.
 3. Build the approval queue, request withdrawal, member departure, owner removal, invite creation and revocation, and expiry or usage limits. Check invite validity when the request is saved. Preserve historical participation periods when someone leaves and later rejoins. Show the applicant and owner the current result in the app.
 
-**Ready when** an owner can run a complete penalty-free challenge through the Mini App. A revoked private invite fails, a paused challenge can resume, archived records stay readable, and deletion is unavailable once there is shared activity or reading history.
+**Ready when** an owner can run a complete penalty-free challenge through the Mini App. A revoked private invite fails, a paused challenge can resume, and archived records stay readable.
 
 ## Stage 4 — Finalize days and repair balances
 
@@ -54,13 +54,13 @@ Follow the [Mini App migration plan](MINI_APP_MIGRATION_PLAN.md). It covers the 
 
 **Ready when** checks cover the moment before and at the EAT cutoff, zero and positive grace, missing logs, zero-page entries, positive totals below the target, late joins, restarts, pauses, departures, book completion, penalty-free challenges, and logged corrections. A member can open a balance and see where each amount came from.
 
-## Stage 5 — Deliver Telegram notifications
+## Stage 5 — Deliver Mini App notifications
 
-1. Write notification events alongside their challenge changes or finalized reading days. Use the Worker’s scheduled handler for due-day finalization, reminders, and delivery. Process indexed due work in bounded batches so the next run can resume after an interruption. Provide a direct way to exercise the same work locally against a controlled clock. Keep the scheduler separate from the rule that decides whether a date is due. [Cloudflare Cron Triggers and local testing](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+1. Write inbox notices alongside their challenge changes or finalized reading days. Use the Worker’s scheduled handler for due-day finalization and reminders. Process indexed due work in bounded batches so the next run can resume after an interruption. Exercise the same work locally against a controlled clock. [Cloudflare Cron Triggers and local testing](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 2. Ship opt-in daily reminders with a time setting and a mute control, plus join requests, decisions, and pause, resume, and end notices. Suppress reminders when the goal is met or a challenge or member is ineligible. Route links into the appropriate Mini App view.
-3. Turn on group missed-day notices for the internal trial. Deduplicate the event and claim each recipient delivery before sending it. Retry definite retryable failures with backoff. Record ambiguous send outcomes for review and keep the notice in the app. Verify access again before sending queued messages. Track unsent, blocked, and failed deliveries so each recipient is handled independently.
+3. Turn on group missed-day notices for the internal trial. Deduplicate by recipient and reading day. Verify access on inbox reads and show a corrected notice when an owner records positive pages for that date.
 
-**Ready when** an eligible day with zero recorded pages produces one notice after grace, whether the reader saved a zero-page entry or left the day empty. All approved members can see the notice, and members reachable through the bot receive it. Logging a positive number of pages before the deadline avoids the group notice. Re-running the scheduled job or restarting while deliveries are pending preserves the event and confirmed delivery records.
+**Ready when** an eligible day with zero recorded pages produces one inbox notice per approved member after grace, whether the reader saved a zero-page entry or left the day empty. Logging positive pages before the deadline avoids the group notice. Re-running the scheduled job preserves the existing notices.
 
 ## Stage 6 — Invite-only beta, then public discovery
 

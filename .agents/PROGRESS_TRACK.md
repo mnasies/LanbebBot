@@ -255,9 +255,16 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Rehearse legacy balance carry-in, no backdated notices, and migration/restore on test data.
 - [x] Verify signed launch, invites, applications, approvals, a saved position, private history, and archives for both penalty modes on the test Worker with synthetic accounts.
 - [x] Document the phone walkthrough, rollout and rollback in [the beta review guide](MINI_APP_BETA_REVIEW.md).
-- [x] Run all Mini App regressions on SQLite and local D1. 29 passed, with the optional external snapshot check skipped. The isolated restore rehearsal passed separately in the same suite.
+- [x] Run all Mini App regressions on SQLite and local D1. 29 passed. The additional backup integrity check passed separately with an isolated source and restore.
 - [x] Redeploy and verify the beta candidate as staging Worker version `a4729d2b`.
 - [ ] Complete the physical Telegram trial before production release.
+
+## Mini App visual refresh — Reading design
+
+- [x] Apply the paper and ink themes, book cover treatment, and accessible page progress to Today and Library.
+- [x] Apply the same design to challenge details, member books, balances, notices and forms.
+- [x] Verify the full Chromium workflow at 320px, 390px and 680px, including light and dark themes, switching themes, and layout overflow.
+- [x] Verify the two visual deployments on the test bot, first `efe79802` and then `ea81b9ac`. The final Worker passed asset, session and webhook checks.
 
 ---
 
