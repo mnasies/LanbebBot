@@ -19,6 +19,7 @@ export interface StatsSelection {
 const number = new Intl.NumberFormat();
 const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const weekdayDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+const monthDate = new Intl.DateTimeFormat(undefined, { month: 'short', timeZone: 'UTC' });
 const labelDate = (value: string, formatter = date) => formatter.format(new Date(value + 'T00:00:00Z'));
 const pagesLabel = (count: number) => `${number.format(count)} ${count === 1 ? 'page' : 'pages'}`;
 
@@ -75,7 +76,7 @@ function readingCalendar(days: ReadingStats['days']) {
   const screen = element('div', 'stats-calendar-screen');
   const labels = element('div', 'stats-weekday-labels');
   labels.setAttribute('aria-hidden', 'true');
-  for (const label of ['Mon', '', 'Wed', '', 'Fri', '', 'Sun']) labels.append(element('span', undefined, label));
+  for (const label of ['', 'Mon', '', 'Wed', '', 'Fri', '', 'Sun']) labels.append(element('span', undefined, label));
   const scroll = element('div', 'stats-scroll');
   const grid = element('div', 'stats-calendar');
   grid.setAttribute('aria-label', 'Reading activity by date');
@@ -101,10 +102,19 @@ function readingCalendar(days: ReadingStats['days']) {
   }
   const steps: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 };
   days.forEach((day, index) => {
+    const column = Math.floor(index / 7) + 1;
+    if (index % 7 === 0 && (index === 0 || day.date.slice(0, 7) !== days[index - 7]?.date.slice(0, 7))) {
+      const month = element('span', 'stats-month', labelDate(day.date, monthDate));
+      month.style.gridColumn = String(column);
+      month.setAttribute('aria-hidden', 'true');
+      grid.append(month);
+    }
     const cell = button('', () => select(index, true), 'stats-cell');
     const label = `${labelDate(day.date, weekdayDate)} · ${pagesLabel(day.pages)}`;
     cell.tabIndex = -1;
     cell.dataset['level'] = String(Math.ceil(day.pages / max * 4));
+    cell.style.gridColumn = String(column);
+    cell.style.gridRow = String(index % 7 + 2);
     cell.setAttribute('aria-label', label);
     cell.setAttribute('aria-pressed', 'false');
     cell.title = label;

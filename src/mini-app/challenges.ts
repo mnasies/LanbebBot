@@ -442,7 +442,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     }, back);
   }
 
-  function librarySections(active: 'Reading' | 'Completed' | 'History') {
+  function librarySections(active: 'Reading' | 'Completed' | 'History', back: () => void) {
     const sections = element('nav', 'library-sections');
     sections.setAttribute('aria-label', 'Library views');
     for (const name of ['Reading', 'Completed', 'History'] as const) {
@@ -467,8 +467,8 @@ export function showChallenges(token: string, closeApp?: () => void): void {
   function showLibrary(section: 'Reading' | 'Completed' = 'Reading', pageIndex = 0) {
     select('library');
     void show('Library', () => request<{ books: MiniAppLibraryBook[] }>('/api/me/library'), ({ books }) => {
-      librarySections(section);
       const back = () => showLibrary(section, pageIndex);
+      librarySections(section, back);
       const items = books.filter((book) => (book.position >= book.totalPages) === (section === 'Completed'));
       const pageSize = 15;
       if (section === 'Reading') panel.append(button('Add a personal book', () => showAddBook(back), 'primary-button'));
@@ -512,7 +512,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       request<{ books: MiniAppLibraryBook[] }>('/api/me/library'),
       request<MiniAppLibraryHistory>(`/api/me/library/history?${params}`),
     ]), ([{ books }, history]) => {
-      librarySections('History');
+      librarySections('History', () => showHistory(filters, cursors));
       panel.append(historyFilters(books, history, filters, (selection) => showHistory(selection)));
       if (!history.entries.length) {
         panel.append(element('p', 'notice', 'No reading entries match these filters.'));
