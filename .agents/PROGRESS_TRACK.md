@@ -266,6 +266,12 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Verify the full Chromium workflow at 320px, 390px and 680px, including light and dark themes, switching themes, and layout overflow.
 - [x] Verify the two visual deployments on the test bot, first `efe79802` and then `ea81b9ac`. The final Worker passed asset, session and webhook checks.
 
+## Reading Stats and reminders — Phase 1
+
+- [x] Add private and challenge statistics with a reading calendar, weekly chart, 12, 26 and 52 week windows, and accessible daily totals.
+- [x] Verify that private pages stay out of shared charts and positive activity follows the EAT calendar on SQLite and local D1.
+- [x] Verify calendar selection, period changes, group totals, and phone layout in Chromium at 320px and 390px.
+
 ---
 
 ## Decisions / Notes Log
