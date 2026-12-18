@@ -8,15 +8,12 @@ declare global {
       colorScheme?: 'light' | 'dark';
       onEvent?(event: 'themeChanged', handler: () => void): void;
       ready(): void;
-      close?(): void;
     } };
   }
 }
 
 const status = document.querySelector<HTMLElement>('#status')!;
 const profile = document.querySelector<HTMLElement>('#profile')!;
-const profileName = document.querySelector<HTMLElement>('#profile-name')!;
-const username = document.querySelector<HTMLElement>('#username')!;
 const initial = document.querySelector<HTMLElement>('#profile-initial')!;
 
 const webApp = window.Telegram?.WebApp;
@@ -55,15 +52,10 @@ async function showAccount(): Promise<void> {
     if (!response.ok) throw new Error('Account unavailable');
     const account = await response.json() as MiniAppAccount;
     const name = [account.firstName, account.lastName].filter(Boolean).join(' ');
-    profileName.textContent = name;
     initial.textContent = Array.from(name)[0]?.toLocaleUpperCase() ?? 'L';
-    if (account.username) {
-      username.textContent = `@${account.username}`;
-      username.hidden = false;
-    }
     profile.hidden = false;
     status.hidden = true;
-    showChallenges(token, webApp.close?.bind(webApp));
+    showChallenges(token, account);
   } catch {
     status.textContent = 'Lanbeb could not load your account. Close and reopen it to try again.';
   }

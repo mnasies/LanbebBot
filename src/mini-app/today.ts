@@ -18,9 +18,7 @@ function progressCard(title: string, position: number, total: number, action: HT
 interface TodayActions {
   open(challenge: MiniAppTodayChallenge): void;
   log(challenge: MiniAppTodayChallenge, bookId: number): void;
-  history(): void;
   browse(): void;
-  create(): void;
   addBook(): void;
   personal(id: number): void;
 }
@@ -33,7 +31,6 @@ export function todayContent(view: MiniAppToday, actions: TodayActions): Documen
     controls.append(
       button('Add a personal book', actions.addBook, 'primary-button'),
       button('Browse challenges', actions.browse, 'secondary-button'),
-      button('Create Challenge', actions.create, 'secondary-button'),
     );
     content.append(element('p', 'notice', 'Track a personal book or join a reading challenge.'), controls);
   }
@@ -41,7 +38,9 @@ export function todayContent(view: MiniAppToday, actions: TodayActions): Documen
   const challenges = [...view.challenges].sort((a, b) => Number(isDue(b)) - Number(isDue(a)));
   for (const challenge of challenges) {
     const section = element('section', 'today-challenge');
-    section.append(element('h3', undefined, challenge.name));
+    const heading = element('h3');
+    heading.append(button(challenge.name, () => actions.open(challenge), 'section-link'));
+    section.append(heading);
     if (challenge.books.length > 0) {
       const goal = challenge.pagesToday >= challenge.dailyTarget ? ' · Goal met' : '';
       const today = challenge.dailyTarget > 0 ? `${challenge.pagesToday} / ${challenge.dailyTarget} challenge pages today${goal}`
@@ -57,15 +56,11 @@ export function todayContent(view: MiniAppToday, actions: TodayActions): Documen
     } else {
       section.append(element('p', 'detail-state', challenge.pending ? 'Pending approval' : 'Set up your books to start logging.'));
     }
-    section.append(button('Open challenge', () => actions.open(challenge), 'back-button'));
     content.append(section);
   }
   for (const book of view.personalBooks) {
     content.append(progressCard(book.title, book.position, book.totalPages,
       button('Log privately', () => actions.personal(book.id), 'primary-button'), 'Personal reading'));
-  }
-  if (view.challenges.length > 0) {
-    content.append(button('Log a different date', actions.history, 'secondary-button'));
   }
   return content;
 }

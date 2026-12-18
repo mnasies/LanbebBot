@@ -296,3 +296,9 @@ The Today screen derives position from each book commitment’s reading entries.
 | 2026-12-02 | Stage 6 complete: EAT `dateRange`/`evaluableEndDate`, dynamic missed-day & per-pair net balance derivation, balance summary/challenge handlers, 4 hand-checked scenarios + edit-recalculation verified. |
 | 2026-12-02 | Stage 7 complete: input sanitization & bounds validation, safe message edit/callback helpers, global `bot.catch` error handler, empty/single-member/zero-penalty/future-start edge cases, WAL-safe `scripts/backup.ts`, and deployment docs in `README.md`. |
 | 2026-12-03 | Stage 8 complete: migrated `core/` to async `DbClient` (Cloudflare D1 + local `better-sqlite3` adapter), added `migrations/0001_init.sql` with D1 `sessions` table, `createDbSessionStorage`, `src/worker.ts` (`cloudflare-mod` webhook), `wrangler.toml`, and verified with `tsc`, `esbuild --conditions=workerd`, and D1/Worker e2e tests. |
+
+## Reading profile and interface
+
+- [x] Make Profile a keyboard-accessible destination for personal statistics and balances. Keep group statistics inside Members & Reading.
+- [x] Return readers to their originating view after saving, with a confirmation and refreshed progress. Remove duplicate navigation from Today, Library, and challenge details.
+- [x] Exercise profile navigation, filter persistence, both log types and challenge statistics in Chromium at 390px.
