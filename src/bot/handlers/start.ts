@@ -7,6 +7,8 @@ import { mainMenuKeyboard } from '../keyboards';
 import { resetSession, type BotContext } from '../session';
 import { handleInviteStart } from './challenge';
 
+export { sanitizeText } from '../../core/input';
+
 export async function ensureUser(
   ctx: BotContext,
   db: DbClient
@@ -21,10 +23,6 @@ export async function ensureUser(
     last_name: ctx.from.last_name ?? null,
     username: ctx.from.username ?? null,
   });
-}
-
-export function sanitizeText(text: string): string {
-  return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
 }
 
 export function parseIntInRange(text: string, min: number, max: number): number | null {
@@ -75,7 +73,7 @@ export async function safeEditMessageText(
   }
 }
 
-export async function handleStart(ctx: BotContext, db: DbClient): Promise<void> {
+export async function handleStart(ctx: BotContext, db: DbClient, miniAppUrl?: string): Promise<void> {
   const from = ctx.from;
   if (!from) return;
 
@@ -94,13 +92,13 @@ export async function handleStart(ctx: BotContext, db: DbClient): Promise<void> 
     ctx.session.flow = 'join_invite';
     ctx.session.step = 'view';
     ctx.session.draft = { inviteToken: token };
-    await handleInviteStart(ctx, db, token);
+    await handleInviteStart(ctx, db, token, ctx.chat?.type === 'private' ? miniAppUrl : undefined);
     return;
   }
 
   await ctx.reply(welcomeText(from.first_name), {
     parse_mode: 'Markdown',
-    reply_markup: mainMenuKeyboard(),
+    reply_markup: mainMenuKeyboard(ctx.chat?.type === 'private' ? miniAppUrl : undefined),
   });
 }
 

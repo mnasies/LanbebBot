@@ -1,13 +1,13 @@
 // Business logic: validate commitments against challenge rules and handle join requests.
-import { isValidDateString } from '../date';
+import { isValidDateString, todayEAT } from '../date';
 import type { DbClient, DbStatementSpec } from '../db';
 import { getById as getChallengeById } from '../models/challenge';
 import {
+  insertCommitments,
   listByMembership,
   type CommitmentInput,
 } from '../models/commitment';
 import {
-  createOrResetPending,
   findByChallengeAndUser,
   findById as findMembershipById,
   updateStatus,
@@ -22,7 +22,8 @@ import type {
   MinPagesPerDayParams,
   User,
 } from '../types';
-import { getChallengeRules } from './challenge';
+import { getChallengeRules, lookupInviteToken } from './challenge';
+import { canEnroll, canReviewRequests } from './challenge-management';
 
 export interface RuleCheckResult {
   ruleType: string;
@@ -41,12 +42,15 @@ export interface CommitmentValidationResult {
 export type JoinRequestResult =
   | {
       ok: true;
+      challenge: Challenge;
       membership: Membership;
       commitments: Commitment[];
       validation: CommitmentValidationResult;
     }
   | {
       ok: false;
+      code: 'not_found' | 'closed' | 'already_member' | 'already_pending'
+        | 'invalid_commitment' | 'invalid_invite' | 'expired_invite' | 'exhausted_invite';
       error: string;
       reasons: string[];
     };
@@ -58,6 +62,12 @@ export interface ReviewJoinResult {
   commitments: Commitment[];
 }
 
+export class JoinReviewError extends Error {
+  constructor(readonly code: 'not_found' | 'forbidden' | 'not_pending' | 'closed', message: string) {
+    super(message);
+  }
+}
+
 function validateRule(
   rule: ChallengeRule,
   totalBooks: number,
@@ -65,7 +75,7 @@ function validateRule(
 ): RuleCheckResult {
   let parsed: Record<string, unknown> = {};
   try {
-    parsed = JSON.parse(rule.params) as Record<string, unknown>;
+    parsed = (JSON.parse(rule.params) ?? {}) as Record<string, unknown>;
   } catch {
     return {
       ruleType: rule.rule_type,
@@ -124,14 +134,17 @@ export function validateCommitments(
 
   commitments.forEach((item, index) => {
     const label = `Book #${index + 1}`;
-    if (!item.bookTitle.trim()) {
-      reasons.push(`${label}: book title cannot be empty.`);
+    if (item.bookTitle.trim().length < 1 || item.bookTitle.trim().length > 150) {
+      reasons.push(`${label}: book title must be 1–150 characters.`);
     }
-    if (!Number.isInteger(item.totalPages) || item.totalPages <= 0) {
-      reasons.push(`${label}: total pages must be a positive whole number.`);
+    if ((item.bookAuthor?.trim().length ?? 0) > 100) {
+      reasons.push(`${label}: author must be at most 100 characters.`);
     }
-    if (!Number.isInteger(item.pagesPerDay) || item.pagesPerDay <= 0) {
-      reasons.push(`${label}: pages per day must be a positive whole number.`);
+    if (!Number.isInteger(item.totalPages) || item.totalPages < 1 || item.totalPages > 50_000) {
+      reasons.push(`${label}: total pages must be a whole number from 1 to 50,000.`);
+    }
+    if (!Number.isInteger(item.pagesPerDay) || item.pagesPerDay < 1 || item.pagesPerDay > 10_000) {
+      reasons.push(`${label}: pages per day must be a whole number from 1 to 10,000.`);
     }
     if (item.targetEndDate && !isValidDateString(item.targetEndDate)) {
       reasons.push(`${label}: target end date must be a valid YYYY-MM-DD date.`);
@@ -161,6 +174,36 @@ export function validateCommitments(
   };
 }
 
+function joinFailure(
+  code: Extract<JoinRequestResult, { ok: false }>['code'], error: string, reasons = [error]
+): JoinRequestResult {
+  return { ok: false, code, error, reasons };
+}
+
+function existingRequest(membership: Membership | null): JoinRequestResult | null {
+  if (membership?.status === 'approved') {
+    return joinFailure('already_member', 'You are already an approved member of this challenge.');
+  }
+  if (membership?.status === 'pending') {
+    return joinFailure('already_pending', 'You already have a pending join request for this challenge.');
+  }
+  return null;
+}
+
+async function checkInvite(
+  db: DbClient, challenge: Challenge, token: string | null
+): Promise<JoinRequestResult | null> {
+  if (!token && challenge.visibility === 'public') return null;
+  if (!token) return joinFailure('invalid_invite', 'A valid invite is required to join this challenge.');
+  const result = await lookupInviteToken(db, token);
+  if (result.status === 'expired') return joinFailure('expired_invite', 'This invite link has expired.');
+  if (result.status === 'max_uses_reached') return joinFailure('exhausted_invite', 'This invite link has reached its maximum number of uses.');
+  if (result.status !== 'ok' || result.invite.challenge_id !== challenge.id) {
+    return joinFailure('invalid_invite', 'This invite link is invalid for this challenge.');
+  }
+  return null;
+}
+
 /**
  * Validates commitments and creates a pending membership request (plus commitments).
  */
@@ -172,80 +215,77 @@ export async function submitJoinRequest(
   inviteToken?: string
 ): Promise<JoinRequestResult> {
   const challenge = await getChallengeById(db, challengeId);
-  if (!challenge) {
-    return { ok: false, error: 'Challenge not found.', reasons: ['Challenge not found.'] };
-  }
-  if (challenge.status !== 'active') {
-    return {
-      ok: false,
-      error: `This challenge is currently ${challenge.status} and not accepting new members.`,
-      reasons: [`Challenge status is ${challenge.status}.`],
-    };
-  }
+  if (!challenge) return joinFailure('not_found', 'Challenge not found.');
 
-  const existing = await findByChallengeAndUser(db, challengeId, userId);
-  if (existing?.status === 'approved') {
-    return {
-      ok: false,
-      error: 'You are already an approved member of this challenge.',
-      reasons: ['Already a member.'],
-    };
-  }
-  if (existing?.status === 'pending') {
-    return {
-      ok: false,
-      error: 'You already have a pending join request for this challenge.',
-      reasons: ['Join request already pending.'],
-    };
+  const existing = existingRequest(await findByChallengeAndUser(db, challengeId, userId));
+  if (existing) return existing;
+  const token = inviteToken?.trim() || null;
+  const inviteFailure = await checkInvite(db, challenge, token);
+  if (inviteFailure) return inviteFailure;
+  const date = todayEAT();
+  if (!canEnroll(challenge, date)) {
+    return joinFailure('closed', 'This challenge is not accepting new applications.');
   }
 
   const rules = await getChallengeRules(db, challengeId);
   const validation = validateCommitments(rules, commitments);
   if (!validation.valid) {
-    return {
-      ok: false,
-      error: 'Commitment does not meet challenge rules.',
-      reasons: validation.reasons,
-    };
+    return joinFailure('invalid_commitment', 'Commitment does not meet challenge rules.', validation.reasons);
   }
 
-  const membership = await createOrResetPending(db, challengeId, userId);
   const now = new Date().toISOString();
-
+  // A successful write enables the following statement via changes(). The whole batch
+  // commits one request, its books and its invite use, or leaves the previous state intact.
   const statements: DbStatementSpec[] = [
-    { sql: 'DELETE FROM commitments WHERE membership_id = ?', params: [membership.id] },
+    {
+      sql: `INSERT INTO memberships (challenge_id, user_id, status, joined_at, created_at)
+        SELECT c.id, ?, 'pending', NULL, ? FROM challenges c
+        WHERE c.id = ? AND c.status = 'active' AND c.archived_on IS NULL AND c.enrollment_open = 1
+          AND (c.end_date IS NULL OR c.end_date >= ?) AND (
+          (? IS NULL AND c.visibility = 'public') OR EXISTS (
+            SELECT 1 FROM invite_links i WHERE i.challenge_id = c.id AND i.token = ?
+              AND i.revoked_at IS NULL
+              AND (i.expires_at IS NULL OR julianday(i.expires_at) > julianday(?))
+              AND (i.max_uses IS NULL OR i.use_count < i.max_uses)
+          )
+        )
+        ON CONFLICT(challenge_id, user_id) DO UPDATE SET
+          status = 'pending', joined_at = NULL, left_on = NULL, created_at = excluded.created_at
+        WHERE memberships.status IN ('rejected', 'left')`,
+      params: [userId, now, challengeId, date, token, token, now],
+    },
   ];
-
-  for (const item of commitments) {
-    statements.push({
-      sql: `INSERT INTO commitments (
-        membership_id, book_title, book_author, total_pages, pages_per_day, target_end_date, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      params: [
-        membership.id,
-        item.bookTitle.trim(),
-        item.bookAuthor?.trim() || null,
-        item.totalPages,
-        item.pagesPerDay,
-        item.targetEndDate ?? null,
-        now,
-      ],
-    });
-  }
-
-  if (inviteToken?.trim()) {
+  if (token) {
     statements.push({
       sql: `UPDATE invite_links SET use_count = use_count + 1
-            WHERE token = ? AND challenge_id = ?`,
-      params: [inviteToken.trim(), challengeId],
+            WHERE token = ? AND challenge_id = ? AND changes() = 1`,
+      params: [token, challengeId],
     });
   }
-
-  await db.batch(statements);
+  statements.push(insertCommitments(commitments, 'm.challenge_id = ? AND m.user_id = ? AND changes() = 1', [
+    challengeId, userId,
+  ]));
+  // Keep books from previous applications and memberships in reading history.
+  statements.push({
+    sql: `UPDATE commitments AS prior SET retired_on = COALESCE(retired_on, ?)
+      WHERE changes() = ?
+        AND prior.membership_id = (SELECT id FROM memberships WHERE challenge_id = ? AND user_id = ?)
+        AND prior.id NOT IN (
+          SELECT id FROM commitments WHERE membership_id = prior.membership_id ORDER BY id DESC LIMIT ?
+        )`,
+    params: [date, commitments.length, challengeId, userId, commitments.length],
+  });
+  const [request] = await db.batch(statements);
+  const membership = await findByChallengeAndUser(db, challengeId, userId);
+  if (!request?.changes || !membership) {
+    return existingRequest(membership) ?? await checkInvite(db, challenge, token)
+      ?? joinFailure('closed', 'This challenge is no longer accepting the request.');
+  }
   const created = await listByMembership(db, membership.id);
 
   return {
     ok: true,
+    challenge,
     membership,
     commitments: created,
     validation,
@@ -259,27 +299,36 @@ export async function reviewJoinRequest(
   db: DbClient,
   membershipId: number,
   reviewerUserId: number,
-  decision: 'approved' | 'rejected'
+  decision: 'approved' | 'rejected',
+  expectedChallengeId?: number
 ): Promise<ReviewJoinResult> {
   const membership = await findMembershipById(db, membershipId);
-  if (!membership) {
-    throw new Error('Membership request not found.');
+  if (!membership || (expectedChallengeId !== undefined && membership.challenge_id !== expectedChallengeId)) {
+    throw new JoinReviewError('not_found', 'Membership request not found.');
   }
 
   const challenge = await getChallengeById(db, membership.challenge_id);
   if (!challenge) {
-    throw new Error('Challenge not found.');
+    throw new JoinReviewError('not_found', 'Challenge not found.');
   }
   if (challenge.owner_id !== reviewerUserId) {
-    throw new Error('Only the challenge owner can review join requests.');
+    throw new JoinReviewError('forbidden', 'Only the challenge owner can review join requests.');
   }
   if (membership.status !== 'pending') {
-    throw new Error(`This request has already been ${membership.status}.`);
+    throw new JoinReviewError('not_pending', `This request has already been ${membership.status}.`);
   }
 
-  const updated = await updateStatus(db, membershipId, decision);
+  const date = todayEAT();
+  if (!canReviewRequests(challenge, date)) {
+    throw new JoinReviewError('closed', 'Pending requests can be reviewed while the challenge is active.');
+  }
+  const updated = await updateStatus(db, membershipId, decision, 'pending', date);
   if (!updated) {
-    throw new Error('Failed to update membership status.');
+    const current = await getChallengeById(db, challenge.id);
+    if (current && !canReviewRequests(current, date)) {
+      throw new JoinReviewError('closed', 'Pending requests can be reviewed while the challenge is active.');
+    }
+    throw new JoinReviewError('not_pending', 'This request was already reviewed.');
   }
 
   const [applicant, commitments] = await Promise.all([

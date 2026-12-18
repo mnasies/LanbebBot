@@ -1,11 +1,14 @@
 // Business logic: challenge creation, rules, invite tokens.
-import { isValidDateString } from '../date';
+import { isValidDateString, todayEAT } from '../date';
 import type { DbClient, DbStatementSpec } from '../db';
+import { countPublic, listPublic } from '../models/challenge';
+import { ChallengeManagementError } from './challenge-management';
 import type {
   Challenge,
   ChallengeRule,
   ChallengeVisibility,
   InviteLink,
+  MembershipStatus,
   RuleType,
   User,
 } from '../types';
@@ -19,11 +22,19 @@ export interface CreateChallengeInput {
   endDate?: string | null;
   gracePeriodDays?: number;
   visibility?: ChallengeVisibility;
+  finalizedDays?: boolean;
 }
 
 export interface RuleInput {
   ruleType: RuleType;
   params: Record<string, unknown>;
+}
+
+export function minimumRules(minBooks?: number, minPages?: number): RuleInput[] {
+  const rules: RuleInput[] = [];
+  if (minBooks !== undefined) rules.push({ ruleType: 'min_books', params: { count: minBooks } });
+  if (minPages !== undefined) rules.push({ ruleType: 'min_pages_per_day', params: { pages: minPages } });
+  return rules;
 }
 
 export interface ChallengeDetails {
@@ -44,20 +55,21 @@ export type InviteLookupResult =
  */
 export async function createChallenge(
   db: DbClient,
-  input: CreateChallengeInput
+  input: CreateChallengeInput,
+  rules: RuleInput[] = [],
 ): Promise<Challenge> {
   const name = input.name.trim();
   if (!name) {
     throw new Error('Challenge name cannot be empty.');
   }
-  if (!Number.isInteger(input.penaltyBirr) || input.penaltyBirr <= 0) {
-    throw new Error('Penalty must be a positive integer (birr).');
+  if (!Number.isInteger(input.penaltyBirr) || input.penaltyBirr < 0) {
+    throw new Error('Penalty must be a non-negative integer (birr).');
   }
   if (!isValidDateString(input.startDate)) {
     throw new Error('Start date must be a valid YYYY-MM-DD date.');
   }
-  if (input.endDate && !isValidDateString(input.endDate)) {
-    throw new Error('End date must be a valid YYYY-MM-DD date.');
+  if (input.endDate && (!isValidDateString(input.endDate) || input.endDate < input.startDate)) {
+    throw new Error('End date must be valid and on or after the start date.');
   }
 
   const gracePeriodDays = input.gracePeriodDays ?? 0;
@@ -69,6 +81,7 @@ export async function createChallenge(
   const description = input.description?.trim() || null;
   const endDate = input.endDate ?? null;
   const now = new Date().toISOString();
+  const policyStart = todayEAT(new Date(now));
 
   const results = await db.batch([
     {
@@ -93,6 +106,15 @@ export async function createChallenge(
             VALUES (last_insert_rowid(), ?, 'approved', ?, ?)`,
       params: [input.ownerId, now, now],
     },
+    // The new challenge remains the most recent challenge throughout this batch.
+    ...rules.map((rule) => ({
+      sql: 'INSERT INTO challenge_rules (challenge_id, rule_type, params) VALUES ((SELECT MAX(id) FROM challenges), ?, ?)',
+      params: [rule.ruleType, JSON.stringify(rule.params)],
+    })),
+    ...(input.finalizedDays ? [{
+      sql: 'INSERT INTO reading_day_policy(challenge_id, first_date, next_date) SELECT MAX(id), ?, ? FROM challenges',
+      params: [policyStart, policyStart],
+    }] : []),
   ]);
 
   const challengeId = Number(results[0]?.lastRowId ?? 0);
@@ -108,6 +130,7 @@ export async function createChallenge(
     grace_period_days: gracePeriodDays,
     visibility,
     status: 'active',
+    enrollment_open: 1, archived_on: null, manage_version: 0,
     created_at: now,
   };
 }
@@ -175,16 +198,25 @@ export async function getChallengeDetails(
 
 export async function listChallengesForUser(
   db: DbClient,
-  userId: number
-): Promise<Challenge[]> {
-  return db.all<Challenge>(
-    `SELECT DISTINCT c.*
+  userId: number,
+  includeDeclined = false,
+): Promise<Array<Challenge & { membership_status: MembershipStatus | null }>> {
+  return db.all(
+    `SELECT c.*, m.status AS membership_status
      FROM challenges c
      LEFT JOIN memberships m ON m.challenge_id = c.id AND m.user_id = ?
-     WHERE c.owner_id = ? OR m.status IN ('approved', 'pending')
+     WHERE c.owner_id = ? OR m.status IN ('approved', 'pending') OR (? AND m.status = 'rejected')
      ORDER BY c.created_at DESC, c.id DESC`,
-    [userId, userId]
+    [userId, userId, Number(includeDeclined)]
   );
+}
+
+export async function getPublicChallengePage(db: DbClient, requestedPage: number) {
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(await countPublic(db) / pageSize));
+  const page = Math.max(0, Math.min(requestedPage, totalPages - 1));
+  const challenges = await listPublic(db, pageSize, page * pageSize);
+  return { challenges, page, totalPages };
 }
 
 export function generateInviteToken(): string {
@@ -210,9 +242,12 @@ export async function createInviteLink(
 
   const result = await db.run(
     `INSERT INTO invite_links (challenge_id, token, created_by, expires_at, max_uses, use_count, created_at)
-     VALUES (?, ?, ?, ?, ?, 0, ?)`,
-    [challengeId, token, createdByUserId, expiresAt, maxUses, now]
+     SELECT id, ?, ?, ?, ?, 0, ? FROM challenges
+     WHERE id = ? AND owner_id = ? AND status = 'active' AND archived_on IS NULL AND enrollment_open = 1
+       AND (end_date IS NULL OR end_date >= ?)`,
+    [token, createdByUserId, expiresAt, maxUses, now, challengeId, createdByUserId, todayEAT()]
   );
+  if (result.changes !== 1) throw new ChallengeManagementError('closed', 'This challenge is no longer accepting invitations.');
 
   return {
     id: Number(result.lastRowId),
@@ -236,7 +271,7 @@ export async function lookupInviteToken(
   }
 
   const invite = await db.get<InviteLink>(
-    'SELECT * FROM invite_links WHERE token = ?',
+    'SELECT * FROM invite_links WHERE token = ? AND revoked_at IS NULL',
     [cleanToken]
   );
 

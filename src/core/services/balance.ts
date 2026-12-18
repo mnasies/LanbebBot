@@ -1,7 +1,8 @@
 // Business logic: derive missed days, penalties, and per-pair balances on the fly.
-import { dateRange, dateToEAT, evaluableEndDate } from '../date';
+import { addDays, dateRange, dateToEAT, evaluableEndDate } from '../date';
 import type { DbClient } from '../db';
 import { getById as getChallengeById } from '../models/challenge';
+import { commitmentTarget } from './reading-target';
 import { listByMembership as listCommitmentsByMembership } from '../models/commitment';
 import {
   findByChallengeAndUser,
@@ -9,6 +10,7 @@ import {
   listByChallenge,
 } from '../models/membership';
 import { findById as findUserById } from '../models/user';
+import { getReadingDayPolicy, lastClosedReadingDate, listFinalizedReadingDays, type FinalizedReadingDay } from './reading-days';
 import type {
   Challenge,
   MemberBalance,
@@ -32,6 +34,18 @@ export async function getMissedDays(
   membershipId: number,
   asOfDate: Date = new Date()
 ): Promise<string[]> {
+  const policy = await getReadingDayPolicy(db, challengeId);
+  const legacy = await legacyMissedDays(db, challengeId, membershipId, asOfDate, policy?.firstDate);
+  if (!policy) return legacy;
+  const challenge = await getChallengeById(db, challengeId);
+  if (!challenge) return legacy;
+  const finalized = await listFinalizedReadingDays(db, challengeId, lastClosedReadingDate(challenge.grace_period_days, asOfDate), membershipId);
+  return [...legacy, ...finalized.filter((item) => item.outcome !== 'met').map((item) => item.date)].sort();
+}
+
+async function legacyMissedDays(
+  db: DbClient, challengeId: number, membershipId: number, asOfDate: Date, policyStart?: string,
+): Promise<string[]> {
   const [challenge, membership] = await Promise.all([
     getChallengeById(db, challengeId),
     findMembershipById(db, membershipId),
@@ -44,7 +58,7 @@ export async function getMissedDays(
     throw new Error('Approved membership not found for this challenge.');
   }
 
-  const commitments = await listCommitmentsByMembership(db, membershipId);
+  const commitments = await listCommitmentsByMembership(db, membershipId, true);
   const dailyTarget = commitments.reduce((sum, c) => sum + c.pages_per_day, 0);
   if (dailyTarget <= 0) {
     return [];
@@ -53,35 +67,49 @@ export async function getMissedDays(
   const joinedDateEAT = dateToEAT(membership.joined_at ?? membership.created_at);
   const evalStart =
     challenge.start_date > joinedDateEAT ? challenge.start_date : joinedDateEAT;
-  const evalEnd = evaluableEndDate(
+  const legacyEnd = evaluableEndDate(
     challenge.grace_period_days,
     challenge.end_date,
     asOfDate
   );
+  const evalEnd = policyStart && legacyEnd >= policyStart ? addDays(policyStart, -1) : legacyEnd;
 
   const days = dateRange(evalStart, evalEnd);
   if (days.length === 0) {
     return [];
   }
 
-  const rows = await db.all<{ log_date: string; total: number }>(
-    `SELECT log_date, COALESCE(SUM(pages_read), 0) AS total
-     FROM reading_logs
-     WHERE membership_id = ? AND log_date >= ? AND log_date <= ?
-     GROUP BY log_date`,
-    [membershipId, evalStart, evalEnd]
-  );
+  const [rows, changes] = await Promise.all([
+    db.all<{ log_date: string; commitment_id: number; pages_read: number }>(
+      `SELECT log_date, commitment_id, pages_read FROM reading_logs
+       WHERE membership_id = ? AND log_date <= ? ORDER BY log_date, id`, [membershipId, evalEnd],
+    ),
+    db.all<{ effective_date: string; action: string }>(
+      `SELECT effective_date, action FROM challenge_lifecycle
+       WHERE challenge_id = ? AND effective_date <= ? AND action IN ('pause', 'resume')
+       ORDER BY effective_date, id`, [challengeId, evalEnd],
+    ),
+  ]);
 
-  const totalsByDate = new Map<string, number>(
-    rows.map((r) => [r.log_date, Number(r.total)])
-  );
-
+  const totalsByDate = new Map<string, number>();
+  for (const row of rows) totalsByDate.set(row.log_date, (totalsByDate.get(row.log_date) ?? 0) + row.pages_read);
+  const earlier = new Map<number, number>();
   const missed: string[] = [];
+  let logIndex = 0;
+  let index = 0;
+  let paused = false;
   for (const day of days) {
-    const logged = totalsByDate.get(day) ?? 0;
-    if (logged < dailyTarget) {
-      missed.push(day);
+    for (let row = rows[logIndex]; row && row.log_date < day; row = rows[++logIndex]) {
+      earlier.set(row.commitment_id, (earlier.get(row.commitment_id) ?? 0) + row.pages_read);
     }
+    for (let change = changes[index]; change && change.effective_date <= day; change = changes[++index]) {
+      paused = change.action === 'pause';
+    }
+    if (paused) continue;
+    const target = commitments.reduce((sum, book) => sum + commitmentTarget(
+      book, earlier.get(book.id) ?? 0, day, challenge.penalty_birr,
+    ), 0);
+    if ((totalsByDate.get(day) ?? 0) < target) missed.push(day);
   }
   return missed;
 }
@@ -95,40 +123,62 @@ export async function getBalances(
   userId: number,
   asOfDate: Date = new Date()
 ): Promise<UserChallengeBalances | null> {
-  const [challenge, myMembership] = await Promise.all([
+  const [challenge, myMembership, policy] = await Promise.all([
     getChallengeById(db, challengeId),
     findByChallengeAndUser(db, challengeId, userId),
+    getReadingDayPolicy(db, challengeId),
   ]);
 
-  if (!challenge || !myMembership || myMembership.status !== 'approved') {
-    return null;
+  if (!challenge || !myMembership) return null;
+  const memberships = policy ? await db.all<Membership>(
+    `SELECT m.* FROM memberships m WHERE m.challenge_id = ? AND (m.status = 'approved'
+        OR EXISTS (SELECT 1 FROM membership_periods p WHERE p.membership_id = m.id))
+     ORDER BY m.id`, [challengeId],
+  ) : await listByChallenge(db, challengeId, 'approved');
+  if (!memberships.some((member) => member.id === myMembership.id)) return null;
+
+  const through = lastClosedReadingDate(challenge.grace_period_days, asOfDate);
+  const [myMissedDays, finalized] = await Promise.all([
+    myMembership.status === 'approved' ? legacyMissedDays(db, challengeId, myMembership.id, asOfDate, policy?.firstDate) : [],
+    policy ? listFinalizedReadingDays(db, challengeId, through) : [],
+  ]);
+  const byMember = new Map<number, Map<string, FinalizedReadingDay>>();
+  for (const result of finalized) {
+    const days = byMember.get(result.membershipId) ?? new Map<string, FinalizedReadingDay>();
+    days.set(result.date, result);
+    byMember.set(result.membershipId, days);
   }
-
-  const [myMissedDays, approvedMemberships] = await Promise.all([
-    getMissedDays(db, challengeId, myMembership.id, asOfDate),
-    listByChallenge(db, challengeId, 'approved'),
-  ]);
-  const myMissedCount = myMissedDays.length;
+  const myDays = byMember.get(myMembership.id);
+  const myMissedCount = myMissedDays.length + (myDays ? [...myDays.values()].filter((day) => day.outcome !== 'met').length : 0);
 
   const memberBalances: MemberBalance[] = [];
   let totalOwedByMe = 0;
   let totalOwedToMe = 0;
 
-  for (const otherMembership of approvedMemberships) {
+  for (const otherMembership of memberships) {
     if (otherMembership.id === myMembership.id) {
       continue;
     }
 
     const [otherUser, otherMissedDays] = await Promise.all([
       findUserById(db, otherMembership.user_id),
-      getMissedDays(db, challengeId, otherMembership.id, asOfDate),
+      otherMembership.status === 'approved' ? legacyMissedDays(db, challengeId, otherMembership.id, asOfDate, policy?.firstDate) : [],
     ]);
     if (!otherUser) {
       continue;
     }
 
-    const owedToOther = myMissedCount * challenge.penalty_birr;
-    const owedFromOther = otherMissedDays.length * challenge.penalty_birr;
+    let owedToOther = myMissedDays.length * challenge.penalty_birr;
+    let owedFromOther = otherMissedDays.length * challenge.penalty_birr;
+    const otherDays = byMember.get(otherMembership.id);
+    if (myDays && otherDays) {
+      for (const [date, mine] of myDays) {
+        const other = otherDays.get(date);
+        if (!other) continue;
+        if (mine.outcome !== 'met') owedToOther += mine.penaltyBirr;
+        if (other.outcome !== 'met') owedFromOther += other.penaltyBirr;
+      }
+    }
     const net = owedToOther - owedFromOther;
 
     if (net > 0) {
@@ -169,7 +219,10 @@ export async function getUserBalances(
     `SELECT c.id
      FROM memberships m
      JOIN challenges c ON c.id = m.challenge_id
-     WHERE m.user_id = ? AND m.status = 'approved' AND c.status IN ('active', 'ended')
+     WHERE m.user_id = ? AND (m.status = 'approved' OR EXISTS (
+         SELECT 1 FROM membership_periods p JOIN reading_day_policy policy ON policy.challenge_id = c.id
+         WHERE p.membership_id = m.id
+       ))
      ORDER BY c.created_at DESC, c.id DESC`,
     [userId]
   );
@@ -178,6 +231,12 @@ export async function getUserBalances(
     rows.map((row) => getBalances(db, row.id, userId, asOfDate))
   );
   return balances.filter((b): b is UserChallengeBalances => b !== null);
+}
+
+export function summarizeBalances(balances: UserChallengeBalances[]) {
+  const totalOwedByMe = balances.reduce((sum, item) => sum + item.totalOwedByMe, 0);
+  const totalOwedToMe = balances.reduce((sum, item) => sum + item.totalOwedToMe, 0);
+  return { totalOwedByMe, totalOwedToMe, netOverall: totalOwedToMe - totalOwedByMe };
 }
 
 export async function getChallengeMembershipPairs(

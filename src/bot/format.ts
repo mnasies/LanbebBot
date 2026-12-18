@@ -1,6 +1,7 @@
 // Message text formatters for bot responses.
 import type { CommitmentInput } from '../core/models/commitment';
 import type { ChallengeDetails } from '../core/services/challenge';
+import { summarizeBalances } from '../core/services/balance';
 import type { CommitmentValidationResult } from '../core/services/commitment';
 import type {
   LogReadingResult,
@@ -30,7 +31,7 @@ export function formatBirr(amount: number): string {
 
 export function formatUserLabel(user: User | null): string {
   if (!user) return 'Unknown';
-  const name = user.last_name ? `${user.first_name} ${user.last_name}` : user.first_name;
+  const name = user.display_name || (user.last_name ? `${user.first_name} ${user.last_name}` : user.first_name);
   return user.username ? `${name} (@${user.username})` : name;
 }
 
@@ -294,9 +295,7 @@ export function formatBalancesSummary(balances: UserChallengeBalances[]): string
     );
   }
 
-  const totalOwedByMe = balances.reduce((s, b) => s + b.totalOwedByMe, 0);
-  const totalOwedToMe = balances.reduce((s, b) => s + b.totalOwedToMe, 0);
-  const netOverall = totalOwedToMe - totalOwedByMe;
+  const { totalOwedByMe, totalOwedToMe, netOverall } = summarizeBalances(balances);
   const netLabel =
     netOverall > 0
       ? `+${formatBirr(netOverall)} in your favor`

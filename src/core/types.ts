@@ -1,6 +1,7 @@
 // Domain types and interfaces.
 
 export interface User {
+  display_name?: string | null;
   id: number;
   telegram_id: number;
   first_name: string;
@@ -23,6 +24,9 @@ export interface Challenge {
   grace_period_days: number;
   visibility: ChallengeVisibility;
   status: ChallengeStatus;
+  enrollment_open: 0 | 1;
+  archived_on: string | null;
+  manage_version: number;
   created_at: string; // ISO UTC
 }
 
@@ -62,6 +66,10 @@ export interface Commitment {
   total_pages: number;
   pages_per_day: number;
   target_end_date: string | null;
+  library_book_id: number | null;
+  starting_page: number;
+  effective_on: string | null;
+  retired_on: string | null;
   created_at: string;
 }
 

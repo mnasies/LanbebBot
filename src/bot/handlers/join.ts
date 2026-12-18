@@ -1,17 +1,18 @@
 // Handler: browse public challenges, join commitment flow, and owner approval.
 import type { Bot, NextFunction } from 'grammy';
 import type { DbClient } from '../../core/db';
-import { countPublic, getById as getChallengeById, listPublic } from '../../core/models/challenge';
+import { getById as getChallengeById } from '../../core/models/challenge';
 import { listByMembership, type CommitmentInput } from '../../core/models/commitment';
 import { findByChallengeAndUser, listByChallenge } from '../../core/models/membership';
 import { findById as findUserById } from '../../core/models/user';
-import { getChallengeDetails, getChallengeRules } from '../../core/services/challenge';
+import { getChallengeDetails, getChallengeRules, getPublicChallengePage } from '../../core/services/challenge';
 import {
   reviewJoinRequest,
   submitJoinRequest,
   validateCommitments,
 } from '../../core/services/commitment';
 import { setInitialCommitmentsForApprovedMember } from '../../core/services/reading-log';
+import { notifyJoinDecision, notifyJoinRequest } from '../join-notifications';
 import {
   escapeMarkdown,
   formatChallengeSummary,
@@ -37,18 +38,13 @@ import {
   sanitizeText,
 } from './start';
 
-const PAGE_SIZE = 5;
-
 async function showBrowsePage(
   ctx: BotContext,
   db: DbClient,
   page: number,
   useEdit: boolean
 ): Promise<void> {
-  const total = await countPublic(db);
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const safePage = Math.max(0, Math.min(page, totalPages - 1));
-  const challenges = await listPublic(db, PAGE_SIZE, safePage * PAGE_SIZE);
+  const { challenges, page: safePage, totalPages } = await getPublicChallengePage(db, page);
 
   const text =
     challenges.length > 0
@@ -232,9 +228,13 @@ async function startJoinFlow(
   }
 
   const inviteToken =
-    typeof ctx.session.draft.inviteToken === 'string'
+    ctx.session.draft.challengeId === challengeId && typeof ctx.session.draft.inviteToken === 'string'
       ? ctx.session.draft.inviteToken
       : undefined;
+  if (challenge.visibility === 'private' && !inviteToken) {
+    await safeAnswerCallback(ctx, 'Open a valid invite to join this challenge.');
+    return;
+  }
 
   resetSession(ctx.session);
   ctx.session.flow = 'join_challenge';
@@ -351,34 +351,17 @@ async function handleJoinSubmit(ctx: BotContext, db: DbClient): Promise<void> {
     return;
   }
 
-  const challenge = await getChallengeById(db, challengeId);
   resetSession(ctx.session);
   await safeAnswerCallback(ctx, 'Join request sent!');
 
   await safeEditMessageText(
     ctx,
     `⏳ *Join Request Sent!*\n\n` +
-      `Your commitment for *${escapeMarkdown(challenge?.name ?? 'Challenge')}* has been validated and sent to the challenge owner for approval.`,
+      `Your commitment for *${escapeMarkdown(result.challenge.name)}* has been validated and sent to the challenge owner for approval.`,
     { parse_mode: 'Markdown', reply_markup: backToMenuKeyboard() }
   );
 
-  if (challenge) {
-    const owner = await findUserById(db, challenge.owner_id);
-    if (owner && owner.telegram_id !== user.telegram_id) {
-      try {
-        await ctx.api.sendMessage(
-          owner.telegram_id,
-          formatOwnerJoinNotification(challenge.name, user, result.commitments),
-          {
-            parse_mode: 'Markdown',
-            reply_markup: ownerReviewKeyboard(result.membership.id),
-          }
-        );
-      } catch (err) {
-        console.error('[Lanbeb] Failed to notify challenge owner:', err);
-      }
-    }
-  }
+  await notifyJoinRequest(ctx.api, db, user, result);
 }
 
 async function handleOwnerDecision(
@@ -401,20 +384,7 @@ async function handleOwnerDecision(
       { parse_mode: 'Markdown' }
     );
 
-    if (res.applicant) {
-      const applicantMsg =
-        decision === 'approved'
-          ? `🎉 *Approved!* You are now a member of *${escapeMarkdown(res.challenge.name)}*.\n\nUse *Log Reading* from the main menu to track your daily pages!`
-          : `❌ Your request to join *${escapeMarkdown(res.challenge.name)}* was declined by the owner.`;
-      try {
-        await ctx.api.sendMessage(res.applicant.telegram_id, applicantMsg, {
-          parse_mode: 'Markdown',
-          reply_markup: backToMenuKeyboard(),
-        });
-      } catch (err) {
-        console.error('[Lanbeb] Failed to notify applicant:', err);
-      }
-    }
+    await notifyJoinDecision(ctx.api, res);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unable to review request.';
     await safeAnswerCallback(ctx, msg);

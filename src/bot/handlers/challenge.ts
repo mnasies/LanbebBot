@@ -1,3 +1,4 @@
+import { ChallengeManagementError } from '../../core/services/challenge-management';
 // Handler: create challenge multi-step flow, challenge viewing, and invite links.
 import type { Bot, NextFunction } from 'grammy';
 import { addDays, isValidDateString, todayEAT } from '../../core/date';
@@ -8,13 +9,12 @@ import {
   listByChallenge,
 } from '../../core/models/membership';
 import {
-  addRules,
   createChallenge,
   createInviteLink,
   getChallengeDetails,
   listChallengesForUser,
   lookupInviteToken,
-  type RuleInput,
+  minimumRules,
 } from '../../core/services/challenge';
 import type { ChallengeVisibility } from '../../core/types';
 import {
@@ -232,9 +232,15 @@ export async function handleGenerateInvite(
     return;
   }
 
+  const invite = await createInviteLink(db, challengeId, user.id).catch((error: unknown) => {
+    if (error instanceof ChallengeManagementError) return null;
+    throw error;
+  });
+  if (!invite) {
+    await safeAnswerCallback(ctx, 'This challenge is not accepting new invitations.');
+    return;
+  }
   await safeAnswerCallback(ctx, 'Invite link generated!');
-
-  const invite = await createInviteLink(db, challengeId, user.id);
   const botUsername = ctx.me.username;
   const inviteUrl = `https://t.me/${botUsername}?start=invite_${invite.token}`;
 
@@ -247,7 +253,8 @@ export async function handleGenerateInvite(
 export async function handleInviteStart(
   ctx: BotContext,
   db: DbClient,
-  token: string
+  token: string,
+  miniAppUrl?: string
 ): Promise<void> {
   const result = await lookupInviteToken(db, token);
 
@@ -277,6 +284,7 @@ export async function handleInviteStart(
 
   const user = await ensureUser(ctx, db);
   const { details } = result;
+  ctx.session.draft.challengeId = details.challenge.id;
   const existingMembership = user
     ? await findByChallengeAndUser(db, details.challenge.id, user.id)
     : null;
@@ -292,10 +300,17 @@ export async function handleInviteStart(
   }
 
   const header = `📩 *You've been invited to join a reading challenge!*\n\n`;
+  let appInviteUrl: string | undefined;
+  if (miniAppUrl) {
+    const url = new URL(miniAppUrl);
+    // Pass the invite in the fragment so it stays out of the asset request URL.
+    url.hash = new URLSearchParams({ invite: result.invite.token }).toString();
+    appInviteUrl = url.href;
+  }
 
   await ctx.reply(header + formatChallengeSummary(details) + statusNote, {
     parse_mode: 'Markdown',
-    reply_markup: joinChallengeDetailKeyboard(details.challenge.id, canRequestJoin, false),
+    reply_markup: joinChallengeDetailKeyboard(details.challenge.id, canRequestJoin, false, appInviteUrl),
   });
 }
 
@@ -323,24 +338,7 @@ async function handleCreateConfirm(ctx: BotContext, db: DbClient): Promise<void>
     startDate: draft.start_date,
     gracePeriodDays: draft.grace_period_days,
     visibility: draft.visibility,
-  });
-
-  const ruleInputs: RuleInput[] = [];
-  if (draft.rules?.min_books !== undefined) {
-    ruleInputs.push({
-      ruleType: 'min_books',
-      params: { count: draft.rules.min_books },
-    });
-  }
-  if (draft.rules?.min_pages_per_day !== undefined) {
-    ruleInputs.push({
-      ruleType: 'min_pages_per_day',
-      params: { pages: draft.rules.min_pages_per_day },
-    });
-  }
-  if (ruleInputs.length > 0) {
-    await addRules(db, challenge.id, ruleInputs);
-  }
+  }, minimumRules(draft.rules?.min_books, draft.rules?.min_pages_per_day));
 
   resetSession(ctx.session);
   await safeAnswerCallback(ctx, 'Challenge created!');

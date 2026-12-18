@@ -77,24 +77,18 @@ export async function createOrResetPending(
 export async function updateStatus(
   db: DbClient,
   membershipId: number,
-  status: MembershipStatus
+  status: MembershipStatus,
+  expectedStatus?: MembershipStatus,
+  reviewDate?: string,
 ): Promise<Membership | null> {
-  const existing = await findById(db, membershipId);
-  if (!existing) {
-    return null;
-  }
-
-  const joinedAt = status === 'approved' ? new Date().toISOString() : existing.joined_at;
-
-  await db.run('UPDATE memberships SET status = ?, joined_at = ? WHERE id = ?', [
-    status,
-    joinedAt,
-    membershipId,
-  ]);
-
-  return {
-    ...existing,
-    status,
-    joined_at: joinedAt,
-  };
+  return db.get<Membership>(
+    `UPDATE memberships
+      SET status = ?, joined_at = CASE WHEN ? = 'approved' THEN ? ELSE joined_at END
+      WHERE id = ? AND (? IS NULL OR status = ?) AND (? IS NULL OR EXISTS (
+        SELECT 1 FROM challenges c WHERE c.id = memberships.challenge_id AND c.status = 'active' AND c.archived_on IS NULL
+          AND (c.end_date IS NULL OR c.end_date >= ?)
+      )) RETURNING *`,
+    [status, status, new Date().toISOString(), membershipId, expectedStatus ?? null, expectedStatus ?? null,
+      reviewDate ?? null, reviewDate ?? null]
+  );
 }

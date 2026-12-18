@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lanbeb</title>
+    <link rel="stylesheet" href="/app/styles.css">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script type="module" src="/app/client.js"></script>
+  </head>
+  <body>
+    <main>
+      <header class="app-header">
+        <h1>Lanbeb</h1>
+        <div class="account-actions">
+        <button type="button" id="settings" aria-pressed="false" hidden>Settings</button>
+        <button type="button" id="profile" aria-pressed="false" hidden>
+          <span id="profile-initial" aria-hidden="true"></span>
+          <span>Profile</span>
+        </button>
+        </div>
+      </header>
+      <p id="status" role="status">Connecting to Telegram…</p>
+      <section id="challenges" hidden>
+        <nav class="challenge-tabs" aria-label="App navigation">
+          <button type="button" id="today-tab" aria-pressed="false"><span class="tab-icon icon-pencil" aria-hidden="true"></span>Today</button>
+          <button type="button" id="my-challenges" aria-pressed="false"><span class="tab-icon icon-books" aria-hidden="true"></span>Challenges</button>
+          <button type="button" id="library-tab" aria-pressed="false"><span class="tab-icon icon-library" aria-hidden="true"></span>Library</button>
+        </nav>
+        <p id="saved-notice" role="status" hidden></p>
+        <div id="challenge-panel" aria-live="polite"></div>
+      </section>
+      <noscript>JavaScript is required to sign in to Lanbeb.</noscript>
+    </main>
+  </body>
+</html>

@@ -7,6 +7,7 @@ export interface AppConfig {
   botToken: string;
   dbPath: string;
   timezone: string;
+  miniAppUrl?: string;
 }
 
 export function loadConfig(): AppConfig {
@@ -22,6 +23,7 @@ export function loadConfig(): AppConfig {
     botToken,
     dbPath,
     timezone,
+    miniAppUrl: process.env['MINI_APP_URL']?.trim(),
   };
 }
 

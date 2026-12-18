@@ -1,6 +1,7 @@
 // Node-only better-sqlite3 adapter implementing DbClient for local polling & tests.
 // Never import this file from Cloudflare Worker entrypoints.
 import Database from 'better-sqlite3';
+import { readFileSync } from 'node:fs';
 import type { DbClient, DbRunResult, DbStatementSpec } from './db';
 
 export interface SqliteDbHandle {
@@ -96,6 +97,31 @@ export function initSqliteSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_reading_logs_membership_date ON reading_logs(membership_id, log_date);
     CREATE INDEX IF NOT EXISTS idx_invite_links_token ON invite_links(token);
   `);
+  db.transaction(() => {
+    const columns = db.pragma('table_info(challenges)') as Array<{ name: string }>;
+    if (!columns.some(({ name }) => name === 'manage_version')) {
+      db.exec(readFileSync(new URL('../../migrations/0002_challenge_management.sql', import.meta.url), 'utf8'));
+    }
+    const books = db.pragma('table_info(commitments)') as Array<{ name: string }>;
+    if (!books.some(({ name }) => name === 'library_book_id')) {
+      db.exec(readFileSync(new URL('../../migrations/0003_reading_library.sql', import.meta.url), 'utf8'));
+    }
+    const readingDays = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'reading_day_policy'").get();
+    if (!readingDays) {
+      db.exec(readFileSync(new URL('../../migrations/0004_finalized_reading_days.sql', import.meta.url), 'utf8'));
+    }
+    const notices = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mini_app_notices'").get();
+    if (!notices) {
+      db.exec(readFileSync(new URL('../../migrations/0005_mini_app_notices.sql', import.meta.url), 'utf8'));
+    }
+    const periods = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'membership_periods'").get();
+    if (!periods) {
+      db.exec(readFileSync(new URL('../../migrations/0006_participation_and_invites.sql', import.meta.url), 'utf8'));
+    }
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'reader_preferences'").get()) {
+      db.exec(readFileSync(new URL('../../migrations/0007_reader_preferences.sql', import.meta.url), 'utf8'));
+    }
+  }).immediate();
 }
 
 export function createSqliteDb(dbPath = 'lanbeb.db'): SqliteDbHandle {
