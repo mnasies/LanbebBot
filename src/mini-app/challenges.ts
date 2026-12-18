@@ -352,6 +352,14 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
             () => refresh('The update couldn’t be confirmed. Check the current challenge status.'));
         }, 'secondary-button'));
       }
+      controls.append(button('Delete challenge', () => {
+        const form = element('form', 'challenge-form');
+        form.append(element('p', 'notice', `Permanently delete “${item.name}”, including its reading logs, balances, and invite links? Personal books and private logs will stay in each reader’s library.`));
+        showForm('Delete challenge', refresh, form, 'Permanently delete challenge',
+          () => request(detailsPath, { method: 'DELETE' }),
+          () => showMine('Challenge deleted.'),
+          () => showMine('Check your challenges to see whether the deletion succeeded.'));
+      }, 'secondary-button'));
       panel.append(controls);
       if (item.penaltyBirr > 0 && !item.finalizedDaysFrom && item.status === 'active' && !item.archivedOn) {
         panel.append(element('p', 'detail-state', 'Pause and end controls are available for penalty-free challenges.'));

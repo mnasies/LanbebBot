@@ -43,6 +43,14 @@ testReadingDatabases('Reader book visibility and dashboard detail follow members
   const stats = async (viewer: typeof reader) => (await readingApi(db, viewer, dashboard)).json() as Promise<{ members: object[] }>;
   assert.deepEqual((await stats(reader)).members, [{ name: 'Bookworm', pages: 0 }, { name: 'Owner', pages: 0 }]);
   assert.ok((await stats(owner)).members.every(m => 'activeDays' in m && 'lastRead' in m));
+  const challengePath = '/api/challenges/' + club.id;
+  assert.equal((await readingApi(db, reader, challengePath, undefined, 'DELETE')).status, 404);
+  assert.equal((await readingApi(db, owner, challengePath)).status, 200);
+  assert.equal((await readingApi(db, owner, challengePath, undefined, 'DELETE')).status, 200);
+  assert.equal((await readingApi(db, owner, challengePath)).status, 404);
+  assert.equal(await findByChallengeAndUser(db, club.id, reader.id), null);
+  assert.deepEqual((await db.all<{ title: string }>('SELECT title FROM library_books WHERE user_id=? ORDER BY title', [reader.id])).map(b => b.title),
+    ['Personal book', 'Shared book']);
 });
 
 testReadingDatabases('Telegram reminders follow local time, deliver once and log the same personal book in chat', async (t, db) => {

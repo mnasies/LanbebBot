@@ -116,7 +116,7 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
   const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member || balance || stats || profile || settings);
   if (!isPost && !isGet && !challengeWrite && !logging && !library && !dayChallenge && !notices) return json({ error: 'not_found' }, 404);
   const allow = library?.allow ?? logging?.allow ?? challengeWrite?.allow ?? notices?.allow
-    ?? (settings ? 'GET, PUT' : dayChallenge ? 'GET, POST' : isPost ? 'POST' : 'GET');
+    ?? (settings ? 'GET, PUT' : dayChallenge ? 'GET, POST' : challengeId ? 'GET, DELETE' : isPost ? 'POST' : 'GET');
   if (!allow.split(', ').includes(request.method)) return json({ error: 'method_not_allowed' }, 405, allow);
 
   const token = options.botToken?.trim();
@@ -187,6 +187,11 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     if (stats) {
       const result = await runStats(options.db, user.id, stats.challengeId, searchParams);
       return json(result.data, result.status);
+    }
+
+    if (challengeId !== undefined && request.method === 'DELETE') {
+      const deleted = await options.db.run('DELETE FROM challenges WHERE id = ? AND owner_id = ?', [Number(challengeId), user.id]);
+      return deleted.changes ? json({ status: 'deleted' }) : json({ error: 'not_found' }, 404);
     }
 
     if (challengeWrite) {

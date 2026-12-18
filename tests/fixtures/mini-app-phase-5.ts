@@ -42,10 +42,10 @@ export function createReader(db: DbClient, id: number, name: string) {
   return createOrUpdate(db, { telegram_id: id, first_name: name });
 }
 
-export async function readingApi(db: DbClient, actor: User | null, path: string, body?: Record<string, unknown>) {
+export async function readingApi(db: DbClient, actor: User | null, path: string, body?: Record<string, unknown>, method = body === undefined ? 'GET' : 'PUT') {
   const secret = 'fixture-only-phase5-key';
   return handleMiniAppRequest(new Request('https://lanbeb.example' + path, {
-    method: body === undefined ? 'GET' : 'PUT',
+    method,
     headers: {
       'Content-Type': 'application/json',
       ...(actor ? { Authorization: `Bearer ${await issueMiniAppSession(actor.id, secret)}` } : {}),
