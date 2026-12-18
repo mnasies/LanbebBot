@@ -17,6 +17,7 @@ import { bookProgress, historyEntries, historyFilters, type HistorySelection } f
 import { readingDayCards, adjustmentForm } from './reading-days.js';
 import { noticeCards, reminderForm, type Inbox } from './notices.js';
 import { inviteCards, inviteForm } from './invites.js';
+import { editionCover } from './book-art.js';
 
 const roles: Record<ChallengeRole, string> = {
   owner: 'Owner',
@@ -463,7 +464,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       const list = element('div', 'challenge-list');
       for (const book of items.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize)) {
         const card = button('', () => showLibraryBook(book.id, back), 'challenge-card library-book');
-        card.append(element('span', 'challenge-name', book.title),
+        card.append(editionCover(book.title), element('span', 'challenge-name book-title', book.title),
           element('span', 'challenge-meta', [book.author, `Page ${book.position} of ${book.totalPages}`].filter(Boolean).join(' · ')),
           bookProgress(book));
         list.append(card);
@@ -523,8 +524,10 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     void show('Book', () => request<MiniAppLibraryDetail>(`/api/me/library/${id}`), ({ book, history }, heading) => {
       heading.textContent = book.title;
       if (book.author) panel.append(element('p', 'detail-state', book.author));
-      const summary = element('div', 'reading-summary');
-      summary.append(element('p', 'book-position', `Page ${book.position} of ${book.totalPages}`), bookProgress(book));
+      const summary = element('div', 'reading-summary edition-summary');
+      const position = element('div', 'book-card-text');
+      position.append(element('p', 'book-position', `Page ${book.position} of ${book.totalPages}`), bookProgress(book));
+      summary.append(editionCover(book.title), position);
       panel.append(summary, button('Log privately', () => showPersonalReading(book.id, self), 'primary-button'),
         element('h3', undefined, 'Reading history'));
       if (!history.length) panel.append(element('p', 'detail-state', 'No entries yet.'));
@@ -566,8 +569,9 @@ export function showChallenges(token: string, closeApp?: () => void): void {
 
   function showToday() {
     select('today');
-    void show('Today', () => request<MiniAppToday>('/api/me/today'), (view) => {
-      panel.append(button('Notifications', () => showInbox(), 'secondary-button'));
+    void show('Today', () => request<MiniAppToday>('/api/me/today'), (view, heading) => {
+      heading.parentElement?.classList.add('today-heading');
+      heading.parentElement?.append(button('Notifications', () => showInbox(), 'secondary-button notice-link'));
       panel.append(todayContent(view, {
         open: (item) => openChallenge(item.id, showToday),
         log: (item, bookId) => showReading(item, showToday, bookId),
