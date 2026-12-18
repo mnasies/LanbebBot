@@ -44,7 +44,7 @@ type TodayRow = {
   loggedToday: number;
 });
 
-async function readToday(db: DbClient, userId: number) {
+export async function readToday(db: DbClient, userId: number) {
   const date = todayEAT();
   const [rows, library, reminders] = await Promise.all([db.all<TodayRow>(
     `SELECT c.id, c.name, m.status = 'pending' AS pending,

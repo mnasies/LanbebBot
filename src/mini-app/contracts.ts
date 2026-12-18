@@ -8,6 +8,7 @@ export interface ReaderSettings {
 }
 
 export interface ReaderProfile {
+  botUsername?: string;
   name: string;
   bio: string;
   username: string | null;
@@ -16,7 +17,6 @@ export interface ReaderProfile {
 
 export interface MiniAppAccount {
   settings?: ReaderSettings;
-  botUsername?: string;
   id: number;
   firstName: string;
   lastName: string | null;

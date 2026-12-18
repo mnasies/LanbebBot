@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { Api } from 'grammy';
@@ -16,16 +16,11 @@ const assetsDir = new URL('../dist/mini-app/app/', import.meta.url);
 const index = await readFile(new URL('index.html', assetsDir));
 const assets = new Map([
   ['/app/', { content: index, type: 'text/html; charset=utf-8' }],
-  ['/app/client.js', { content: await readFile(new URL('client.js', assetsDir)), type: 'text/javascript' }],
-  ['/app/challenges.js', { content: await readFile(new URL('challenges.js', assetsDir)), type: 'text/javascript' }],
-  ['/app/challenge-forms.js', { content: await readFile(new URL('challenge-forms.js', assetsDir)), type: 'text/javascript' }],
-  ['/app/dom.js', { content: await readFile(new URL('dom.js', assetsDir)), type: 'text/javascript' }],
-  ['/app/logging.js', { content: await readFile(new URL('logging.js', assetsDir)), type: 'text/javascript' }],
-  ['/app/today.js', { content: await readFile(new URL('today.js', assetsDir)), type: 'text/javascript' }],
-  ['/app/member-progress.js', { content: await readFile(new URL('member-progress.js', assetsDir)), type: 'text/javascript' }],
-  ['/app/balances.js', { content: await readFile(new URL('balances.js', assetsDir)), type: 'text/javascript' }],
   ['/app/styles.css', { content: await readFile(new URL('styles.css', assetsDir)), type: 'text/css' }],
 ]);
+for (const file of await readdir(assetsDir)) {
+  if (file.endsWith('.js')) assets.set('/app/' + file, { content: await readFile(new URL(file, assetsDir)), type: 'text/javascript' });
+}
 const db = createSqliteDb(process.env['MINI_APP_TEST_DB_PATH']?.trim() || 'lanbeb-mini-app-test.db');
 const telegram = new Api(botToken);
 
@@ -54,6 +49,7 @@ const server = createServer(async (incoming, outgoing) => {
       botToken,
       sessionSecret,
       telegram,
+      miniAppUrl: process.env['MINI_APP_URL'],
       assets: {
         async fetch(request) {
           const asset = assets.get(new URL(request.url).pathname);

@@ -1,3 +1,4 @@
+import { deliverReadingReminders } from './bot/reading-reminders';
 // Cloudflare Worker webhook entrypoint for Lanbeb Bot (uses D1 + grammY cloudflare-mod).
 import { Api, BotError, webhookCallback, type BotConfig } from 'grammy';
 import { createBot } from './bot/index';
@@ -29,11 +30,13 @@ function parseBotInfo(raw?: string): BotConfig<BotContext>['botInfo'] | undefine
 
 export default {
   async scheduled(controller: { scheduledTime: number }, env: Env): Promise<void> {
-    if (env.MINI_APP_FINALIZED_DAYS === 'true') {
-      const db = createD1Db(env.DB);
-      const now = new Date(controller.scheduledTime);
-      await finalizeDueReadingDays(db, now);
-    }
+    const db = createD1Db(env.DB);
+    const now = new Date(controller.scheduledTime);
+    await Promise.all([
+      env.MINI_APP_ENABLED === 'true' && env.MINI_APP_URL && env.BOT_TOKEN
+        ? deliverReadingReminders(db, new Api(env.BOT_TOKEN), env.MINI_APP_URL, now) : undefined,
+      env.MINI_APP_FINALIZED_DAYS === 'true' ? finalizeDueReadingDays(db, now) : undefined,
+    ]);
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -52,6 +55,7 @@ export default {
         sessionSecret: env.MINI_APP_SESSION_SECRET,
         assets: miniAppEnabled ? env.ASSETS : undefined,
         telegram: token ? new Api(token) : undefined,
+        miniAppUrl: env.MINI_APP_URL,
         botUsername: parseBotInfo(env.BOT_INFO)?.username,
         finalizedDays: env.MINI_APP_FINALIZED_DAYS === 'true',
       });

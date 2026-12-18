@@ -45,6 +45,6 @@ export function readNotice(db: DbClient, userId: number, id: number) {
 export function setReminderHour(db: DbClient, userId: number, hour: number | null) {
   return db.run(
     `INSERT INTO mini_app_reminder_settings (user_id, hour_eat) VALUES (?, ?)
-     ON CONFLICT(user_id) DO UPDATE SET hour_eat = excluded.hour_eat`, [userId, hour],
+     ON CONFLICT(user_id) DO UPDATE SET hour_eat = excluded.hour_eat, next_check = 0`, [userId, hour],
   );
 }

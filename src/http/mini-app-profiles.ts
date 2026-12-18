@@ -15,7 +15,7 @@ export async function readerSettings(db: DbClient, id: number): Promise<ReaderSe
 export async function saveSettings(db: DbClient, id: number, input: Record<string, unknown> | null) {
   const { displayName, bio, timezone, publicBooks, theme, reminderHour } = input ?? {};
   if (typeof displayName !== 'string' || displayName.length > 64 || typeof bio !== 'string' || bio.length > 240
-    || typeof publicBooks !== 'boolean' || !['auto','light','dark'].includes(String(theme))
+    || typeof publicBooks !== 'boolean' || (theme !== 'auto' && theme !== 'light' && theme !== 'dark')
     || typeof timezone !== 'string' || timezone.length > 80 || !/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*$/.test(timezone)
     || !(reminderHour === null || (typeof reminderHour === 'number' && Number.isInteger(reminderHour) && reminderHour >= 0 && reminderHour < 24))) return null;
   try { new Intl.DateTimeFormat('en', { timeZone: timezone }); } catch { return null; }

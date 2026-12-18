@@ -20,6 +20,7 @@ export interface MiniAppOptions {
   assets?: { fetch(request: Request): Promise<Response> };
   telegram?: TelegramJoinApi;
   botUsername?: string;
+  miniAppUrl?: string;
   finalizedDays?: boolean;
 }
 
@@ -142,7 +143,10 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     }
     if (profile) {
       const result = await publicProfile(options.db, user.id, Number(profile[1]));
-      return result ? json(result) : json({ error: 'not_found' }, 404);
+      if (!result) return json({ error: 'not_found' }, 404);
+      const botUsername = user.id === Number(profile[1]) ? options.botUsername
+        ?? (await options.telegram?.getMe().catch(() => undefined))?.username : undefined;
+      return json({ ...result, botUsername });
     }
 
     if (library) {
@@ -222,7 +226,6 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
 
     return json({
       id: user.id,
-      ...(options.botUsername ? { botUsername: options.botUsername } : {}),
       ...(await options.db.get('SELECT 1 FROM reader_preferences WHERE user_id=?', [user.id])
         ? { settings: await readerSettings(options.db, user.id) } : {}),
       firstName: user.first_name,

@@ -197,7 +197,7 @@ export async function getEditableLog(
     throw new ReadingLogError('closed', 'This challenge was paused on that date.');
   }
   const existing = await getByKey(db, membership.id, input.commitmentId, input.logDate);
-  return { challenge, membership, commitments, existing };
+  return { challenge, membership, commitments, book, existing };
 }
 
 export async function logReading(

@@ -1,4 +1,4 @@
-import type { Api } from 'grammy';
+import { InlineKeyboard, type Api } from 'grammy';
 import type { DbClient } from '../core/db';
 import { findById } from '../core/models/user';
 import type { JoinRequestResult, ReviewJoinResult } from '../core/services/commitment';
@@ -12,7 +12,7 @@ export async function notifyJoinRequest(
   api: Pick<TelegramJoinApi, 'sendMessage'>,
   db: DbClient,
   applicant: User,
-  request: Extract<JoinRequestResult, { ok: true }>
+  request: Extract<JoinRequestResult, { ok: true }>, miniAppUrl?: string
 ): Promise<void> {
   try {
     const owner = await findById(db, request.challenge.owner_id);
@@ -20,7 +20,7 @@ export async function notifyJoinRequest(
     await api.sendMessage(
       owner.telegram_id,
       formatOwnerJoinNotification(request.challenge.name, applicant, request.commitments),
-      { parse_mode: 'Markdown', reply_markup: ownerReviewKeyboard(request.membership.id) }
+      { parse_mode: 'Markdown', reply_markup: miniAppUrl ? new InlineKeyboard().webApp('Open Lanbeb', miniAppUrl) : ownerReviewKeyboard(request.membership.id) }
     );
   } catch {
     console.error('[Lanbeb] Failed to notify challenge owner.');
@@ -29,7 +29,7 @@ export async function notifyJoinRequest(
 
 export async function notifyJoinDecision(
   api: Pick<TelegramJoinApi, 'sendMessage'>,
-  result: ReviewJoinResult
+  result: ReviewJoinResult, miniAppUrl?: string
 ): Promise<void> {
   if (!result.applicant) return;
   const name = escapeMarkdown(result.challenge.name);
@@ -38,7 +38,7 @@ export async function notifyJoinDecision(
     : `❌ Your request to join *${name}* was declined by the owner.`;
   try {
     await api.sendMessage(result.applicant.telegram_id, text, {
-      parse_mode: 'Markdown', reply_markup: backToMenuKeyboard(),
+      parse_mode: 'Markdown', reply_markup: miniAppUrl ? new InlineKeyboard().webApp('Open Lanbeb', miniAppUrl) : backToMenuKeyboard(),
     });
   } catch {
     console.error('[Lanbeb] Failed to notify applicant.');

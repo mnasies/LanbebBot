@@ -28,6 +28,7 @@ interface ActionContext {
   actor: User;
   telegram?: TelegramJoinApi;
   botUsername?: string;
+  miniAppUrl?: string;
   finalizedDays?: boolean;
 }
 
@@ -128,7 +129,7 @@ async function manage(db: DbClient, actor: User, challengeId: number, kind: 'edi
 }
 
 export async function runChallengeAction(
-  action: Action, body: Record<string, unknown> | null, { db, actor, telegram, botUsername, finalizedDays }: ActionContext
+  action: Action, body: Record<string, unknown> | null, { db, actor, telegram, botUsername, miniAppUrl, finalizedDays }: ActionContext
 ) {
   if (action.kind === 'create') return create(db, actor, body, finalizedDays);
   const { challengeId } = action;
@@ -197,7 +198,7 @@ export async function runChallengeAction(
     if (decision !== 'approved' && decision !== 'rejected') return failure('invalid_field', 400);
     try {
       const result = await reviewJoinRequest(db, action.membershipId, actor.id, decision, challengeId);
-      if (telegram && !await getReadingDayPolicy(db, challengeId)) await notifyJoinDecision(telegram, result);
+      if (telegram && !await getReadingDayPolicy(db, challengeId)) await notifyJoinDecision(telegram, result, miniAppUrl);
       return { status: 200, data: { status: result.membership.status } };
     } catch (error) {
       if (!(error instanceof JoinReviewError)) throw error;
@@ -246,6 +247,6 @@ export async function runChallengeAction(
         return failure(result.code, 409, result.reasons);
     }
   }
-  if (telegram && !await getReadingDayPolicy(db, challengeId)) await notifyJoinRequest(telegram, db, actor, result);
+  if (telegram && !await getReadingDayPolicy(db, challengeId)) await notifyJoinRequest(telegram, db, actor, result, miniAppUrl);
   return { status: 201, data: { status: result.membership.status } };
 }

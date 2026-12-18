@@ -1,3 +1,4 @@
+import { registerReadingChat } from './reading-chat';
 // Bot instance creation, middleware registration, fallback, and global error handling.
 import { Bot, session, type BotConfig } from 'grammy';
 import type { DbClient } from '../core/db';
@@ -50,43 +51,47 @@ export function createBot(
     })
   );
 
-  // Global /start command
-  bot.command('start', (ctx) => handleStart(ctx, db, miniAppUrl));
+  if (miniAppUrl) {
+    registerReadingChat(bot, db, miniAppUrl);
+  } else {
+    // Global /start command
+    bot.command('start', (ctx) => handleStart(ctx, db, miniAppUrl));
 
-  // Menu navigation callbacks
-  bot.callbackQuery('menu_main', handleMainMenu);
-  bot.callbackQuery('flow_cancel', handleCancel);
+    // Menu navigation callbacks
+    bot.callbackQuery('menu_main', handleMainMenu);
+    bot.callbackQuery('flow_cancel', handleCancel);
 
-  // Stage 3: challenge creation, viewing, invite links
-  registerChallengeHandlers(bot, db);
+    // Stage 3: challenge creation, viewing, invite links
+    registerChallengeHandlers(bot, db);
 
-  // Stage 4: browse challenges, join flow, owner approval
-  registerJoinHandlers(bot, db);
+    // Stage 4: browse challenges, join flow, owner approval
+    registerJoinHandlers(bot, db);
 
-  // Stage 5: log reading and view members' reading
-  registerLogHandlers(bot, db);
+    // Stage 5: log reading and view members' reading
+    registerLogHandlers(bot, db);
 
-  // Stage 6: view penalty balances
-  registerBalanceHandlers(bot, db);
+    // Stage 6: view penalty balances
+    registerBalanceHandlers(bot, db);
 
-  // Fallback for unexpected messages or stale callbacks
-  bot.on('callback_query:data', async (ctx) => {
-    await safeAnswerCallback(ctx, 'This action is no longer available.');
-  });
-
-  bot.on('message', async (ctx) => {
-    if (ctx.session.flow) {
-      await ctx.reply(
-        'Please send a valid text value for the current step, use the buttons above, or tap Cancel.',
-        { reply_markup: cancelKeyboard() }
-      );
-      return;
-    }
-
-    await ctx.reply('Use the menu below or send /start to begin:', {
-      reply_markup: mainMenuKeyboard(),
+    // Fallback for unexpected messages or stale callbacks
+    bot.on('callback_query:data', async (ctx) => {
+      await safeAnswerCallback(ctx, 'This action is no longer available.');
     });
-  });
+
+    bot.on('message', async (ctx) => {
+      if (ctx.session.flow) {
+        await ctx.reply(
+          'Please send a valid text value for the current step, use the buttons above, or tap Cancel.',
+          { reply_markup: cancelKeyboard() }
+        );
+        return;
+      }
+
+      await ctx.reply('Use the menu below or send /start to begin:', {
+        reply_markup: mainMenuKeyboard(),
+      });
+    });
+  }
 
   // Global error handler — keeps bot running and notifies user cleanly
   bot.catch(async (err) => {
@@ -99,7 +104,7 @@ export function createBot(
     await safeAnswerCallback(ctx, 'Something went wrong.');
     try {
       await ctx.reply('⚠️ Something went wrong. Please try again or send /start.', {
-        reply_markup: mainMenuKeyboard(),
+        reply_markup: mainMenuKeyboard(miniAppUrl),
       });
     } catch {
       // Ignore if unable to message user (e.g. bot blocked)

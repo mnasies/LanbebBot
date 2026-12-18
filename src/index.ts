@@ -1,3 +1,4 @@
+import { deliverReadingReminders } from './bot/reading-reminders';
 // Local Node.js entry point: loads config, initializes SQLite DB, starts long-polling.
 import { createBot } from './bot/index';
 import { loadConfig } from './config';
@@ -12,9 +13,21 @@ async function main(): Promise<void> {
   console.log('[Lanbeb] Creating bot instance...');
   const bot = createBot(cfg.botToken, sqlite.client, { miniAppUrl: cfg.miniAppUrl });
 
+  let delivering = false;
+  async function remind() {
+    if (delivering || !cfg.miniAppUrl) return;
+    delivering = true;
+    try { await deliverReadingReminders(sqlite.client, bot.api, cfg.miniAppUrl); }
+    catch { console.error('[Lanbeb] Scheduled reminder check failed.'); }
+    finally { delivering = false; }
+  }
+  const timer = setInterval(() => void remind(), 60000);
+  void remind();
+
   // Graceful shutdown
   const shutdown = async (signal: string) => {
     console.log(`\n[Lanbeb] Received ${signal}. Shutting down gracefully...`);
+    clearInterval(timer);
     try {
       await bot.stop();
     } catch {

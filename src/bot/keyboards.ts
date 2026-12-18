@@ -4,9 +4,16 @@ import type { ChallengeMembershipItem, MemberProgressSummary } from '../core/ser
 import type { Challenge, Commitment } from '../core/types';
 import type { ChallengeRuleDraft } from './session';
 
+export function readingButtons(appUrl: string, challenge: number, book: number, date: string) {
+  const url = new URL(appUrl);
+  url.searchParams.set('log', [challenge, book, date].join(':'));
+  return new InlineKeyboard().text('Log in chat', `read:${challenge}:${book}:${date}`)
+    .webApp('Log in app', url.href);
+}
+
 export function mainMenuKeyboard(miniAppUrl?: string): InlineKeyboard {
   const keyboard = new InlineKeyboard();
-  if (miniAppUrl) keyboard.webApp('Open Lanbeb', miniAppUrl).row();
+  if (miniAppUrl) return keyboard.webApp('Open Lanbeb', miniAppUrl).row().text('Log reading', 'menu_log_reading');
   return keyboard
     .text('📚 My Challenges', 'menu_my_challenges')
     .text('➕ Create Challenge', 'menu_create_challenge')

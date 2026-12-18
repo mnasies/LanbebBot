@@ -10,9 +10,11 @@ export interface ReadingReminder {
   bookTitle: string;
 }
 
-export function listReadingReminders(db: DbClient, userId: number, now = new Date()): Promise<ReadingReminder[]> {
+export async function listReadingReminders(db: DbClient, userId: number, now = new Date()): Promise<ReadingReminder[]> {
   const today = todayEAT(now);
-  const hourEAT = (now.getUTCHours() + 3) % 24;
+  const pref = await db.get<{ timezone: string }>('SELECT timezone FROM reader_preferences WHERE user_id=?', [userId]);
+  const hour = Number(new Intl.DateTimeFormat('en', { timeZone: pref?.timezone ?? 'Africa/Addis_Ababa',
+    hour: '2-digit', hourCycle: 'h23' }).format(now));
   return db.all<ReadingReminder>(
     `WITH opted_in AS (
       SELECT s.user_id, s.hour_eat, ? AS today, ? AS current_hour
@@ -83,6 +85,6 @@ export function listReadingReminders(db: DbClient, userId: number, now = new Dat
     SELECT p.date, p.relative, NULL, NULL, p.bookId, b.title
     FROM personal_candidates p JOIN library_books b ON b.id = p.bookId
     ORDER BY date, challengeName`,
-    [today, hourEAT, userId],
+    [today, hour, userId],
   );
 }

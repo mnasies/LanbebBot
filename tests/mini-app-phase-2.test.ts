@@ -163,7 +163,7 @@ test('Worker reserves Mini App routes and keeps health and the existing webhook 
   }), disabled)).status, 200);
 });
 
-test('the welcome message offers an opt-in private-chat launch and keeps the bot menu', async (t) => {
+test('app-enabled chat keeps only launch and quick logging controls', async (t) => {
   const db = createSqliteDb(':memory:');
   t.after(db.close);
   const menu = async (miniAppUrl?: string, chatType: 'private' | 'group' = 'private') => {
@@ -195,8 +195,8 @@ test('the welcome message offers an opt-in private-chat launch and keeps the bot
   const chatMenu = await menu();
   const withApp = await menu(appUrl);
   assert.deepEqual(withApp[0], [{ text: 'Open Lanbeb', web_app: { url: appUrl } }]);
-  assert.deepEqual(withApp.slice(1), chatMenu);
-  assert.deepEqual(await menu(appUrl, 'group'), chatMenu);
+  assert.deepEqual(withApp.slice(1), [[{ text: 'Log reading', callback_data: 'menu_log_reading' }]]);
+  assert.deepEqual(await menu(appUrl, 'group'), [[{ text: 'Open bot', url: `https://t.me/${botInfo.username}` }]]);
   assert.deepEqual(await menu('http://lanbeb.example/app/'), chatMenu);
 
   const existing = await findByTelegramId(db.client, reader.id);

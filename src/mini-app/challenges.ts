@@ -179,7 +179,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
   }
 
   function showForm<T>(
-    title: string, back: () => void, form: HTMLFormElement, submitLabel: string,
+    title: string, back: (() => void) | undefined, form: HTMLFormElement, submitLabel: string,
     save: () => Promise<T>, success: (data: T) => void, unconfirmed: () => void,
   ) {
     const { id } = page(title, back);
@@ -480,7 +480,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     select('settings');
     void show('Settings', () => request<ReaderSettings>('/api/me/settings'), (settings) => {
       const { form, values } = settingsForm(settings, [account.firstName, account.lastName].filter(Boolean).join(' '));
-      showForm('Settings', showProfile, form, 'Save settings', () => request<ReaderSettings>('/api/me/settings', {
+      showForm('Settings', undefined, form, 'Save settings', () => request<ReaderSettings>('/api/me/settings', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values()),
       }), (saved) => {
         account.settings = saved;
@@ -495,10 +495,10 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
       heading.textContent = reader.name;
       if (reader.username) panel.append(element('p', 'detail-state', '@' + reader.username));
       if (reader.bio) panel.append(element('p', 'description', reader.bio));
-      if (id === account.id && account.botUsername) {
+      if (id === account.id && reader.botUsername) {
         const link = element('input');
         link.readOnly = true;
-        link.value = `https://t.me/${account.botUsername}?start=reader_${id}`;
+        link.value = `https://t.me/${reader.botUsername}?start=reader_${id}`;
         link.addEventListener('focus', () => link.select());
         const label = element('label', 'form-field', 'Share your reader profile');
         label.append(link);
@@ -664,6 +664,12 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
         weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC',
       }).format(new Date(view.date + 'T00:00:00Z')) + ' · EAT');
       date.dateTime = view.date;
+      const zone = account.settings?.timezone;
+      if (zone && zone !== 'Africa/Addis_Ababa') {
+        const local = new Intl.DateTimeFormat(undefined, { timeZone: zone, weekday: 'short',
+          month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date());
+        date.textContent += ` · Your local time: ${local}`;
+      }
       header.append(date);
       const notices = button('Notifications', () => showInbox(), 'secondary-button notice-link');
       if (view.pendingReminders) {
@@ -867,8 +873,14 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     void show('Challenge invitation', () => post<MiniAppChallengeDetails>('/api/invites/preview', { token }),
       (item, heading) => detail(item, heading, () => showInvite(token), token), showToday);
   }
-  const reader = new URLSearchParams(window.location.hash.slice(1)).get('reader');
-  if (reader && /^[1-9]\d*$/.test(reader)) showReader(Number(reader), showToday);
+  const reader = new URLSearchParams(window.location.hash.slice(1).replace('?', '&')).get('reader');
+  const log = /^(\d+):(\d+):(\d{4}-\d{2}-\d{2})$/.exec(new URLSearchParams(window.location.search).get('log') ?? '');
+  if (log) {
+    select('today');
+    const group = Number(log[1]), book = Number(log[2]);
+    if (group) showReading({ id: group, name: '' }, showToday, book, log[3]);
+    else showPersonalReading(book, showToday, log[3]);
+  } else if (reader && /^[1-9]\d*$/.test(reader)) showReader(Number(reader), showToday);
   else if (invite !== null) showInvite(invite);
   else showToday();
 }

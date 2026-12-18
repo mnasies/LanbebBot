@@ -70,8 +70,8 @@ async function api(db: DbClient, path: string, user?: User, invite?: string) {
   }), { db, botToken: 'fixture-bot', sessionSecret });
 }
 
-function chatViewer(db: DbClient, viewer: User) {
-  const bot = createBot('fixture-bot', db, { botInfo, miniAppUrl: origin + '/app/' });
+function chatViewer(db: DbClient, viewer: User, miniAppUrl?: string) {
+  const bot = createBot('fixture-bot', db, { botInfo, miniAppUrl });
   const from: TelegramUser = { id: viewer.telegram_id, is_bot: false, first_name: viewer.first_name };
   const chat: Chat.PrivateChat = { id: from.id, first_name: from.first_name, type: 'private' };
   let sent: Message.TextMessage & { chat: Chat.PrivateChat; from: TelegramUser } | undefined;
@@ -194,11 +194,11 @@ test('private details and invites enforce access without consuming a preview', a
   assert.equal((await api(f.db, route, f.visitor)).status, 404);
 });
 
-test('an existing chat invite opens the same app preview and still starts the chat join flow', async (t) => {
+test('an existing chat invite opens the same app preview and directs the reader to the mini app', async (t) => {
   const f = await fixture(t);
-  const chat = chatViewer(f.db, f.visitor);
+  const chat = chatViewer(f.db, f.visitor, origin + '/app/');
   await chat.start(`invite_${f.valid.token}`);
-  assert.match(chat.message().text, /Quiet reading group/);
+  assert.match(chat.message().text, /invitation/);
   const open = chat.buttons().find((item) => 'web_app' in item);
   assert.ok(open && 'web_app' in open);
   const url = new URL(open.web_app.url);
@@ -207,6 +207,5 @@ test('an existing chat invite opens the same app preview and still starts the ch
   assert.equal(token, f.valid.token);
   const preview = await api(f.db, '/api/invites/preview', f.visitor, token);
   assert.equal((await preview.json() as MiniAppChallengeDetails).name, f.privateChallenge.name);
-  await chat.tap(`join_start:${f.privateChallenge.id}`);
-  assert.match(chat.message().text, /Enter the title of the book/);
+  assert.equal(chat.buttons().length, 1);
 });
