@@ -5,7 +5,7 @@ import { getBalances } from '../src/core/services/balance';
 import { createChallenge } from '../src/core/services/challenge';
 import { adjustFinalizedDay, finalizeDueReadingDays, listFinalizedReadingDays, readingDeadline } from '../src/core/services/reading-days';
 import { logReading } from '../src/core/services/reading-log';
-import { createDueReminders, listNotices, readNotice, setReminderHour } from '../src/core/services/mini-app-notices';
+import { listNotices, readNotice, setReminderHour } from '../src/core/services/mini-app-notices';
 import { createReader, readingApi, testReadingDatabases } from './fixtures/mini-app-phase-5';
 
 testReadingDatabases('Days finalize once after grace and charges use overlapping eligibility', async (t, db) => {
@@ -58,10 +58,8 @@ testReadingDatabases('Days finalize once after grace and charges use overlapping
   await log(reader.id, theirs.id, '2026-02-16', 5);
   await setReminderHour(db, owner.id, 12);
   setTime('2026-02-17T09:00:00Z');
-  await createDueReminders(db);
-  await createDueReminders(db);
-  assert.equal((await listNotices(db, reader.id)).notices.filter((notice) => notice.kind === 'reminder').length, 0);
-  assert.equal((await listNotices(db, owner.id)).notices.filter((notice) => notice.kind === 'reminder').length, 1);
+  assert.equal((await listNotices(db, reader.id)).reminders.length, 0);
+  assert.equal((await listNotices(db, owner.id)).reminders.length, 1);
   setTime('2026-02-17T21:00:00Z');
   await Promise.all([finalizeDueReadingDays(db), finalizeDueReadingDays(db)]);
   const second = (await listFinalizedReadingDays(db, group.id, '2026-02-16')).filter((row) => row.date === '2026-02-16');
