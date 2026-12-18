@@ -312,3 +312,4 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Keep browser events out of navigation callbacks, collapse history filters, and organize challenge actions as vertical menus.
 - [x] Add account settings, authenticated reader profiles with server-enforced book visibility, and a challenge contribution dashboard with owner-only activity details.
 - [x] Send scheduled, opt-in Telegram reminders with direct chat and Mini App logging. Deduplicate daily sends, honor the local reminder hour and keep challenge reading dates on EAT. Keep app-enabled chat focused on logging and launching the Mini App.
+- [x] Verify all 38 regression checks across SQLite and local D1 (backup restore checked separately), typecheck, build and phone-width navigation. Deploy revision `ea8b0ee` to staging as Worker `7cde11f6` with the five-minute trigger and migration 0007. Verify live assets, health, signed settings updates and reader profiles.
