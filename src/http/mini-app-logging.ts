@@ -88,7 +88,8 @@ async function readToday(db: DbClient, userId: number) {
     challenge.dailyTarget += row.pagesPerDay;
     challenge.pagesToday += row.pagesToday;
   }
-  return { date, challenges: [...challenges.values()], pendingReminders: reminders.length,
+  return { date, challenges: [...challenges.values()],
+    ...(reminders.length ? { pendingReminders: reminders.length } : {}),
     personalBooks: library.filter((book) => !creditedBooks.has(book.id) && book.position < book.total_pages).map(libraryBook),
   };
 }
