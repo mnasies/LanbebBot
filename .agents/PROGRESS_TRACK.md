@@ -272,6 +272,13 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Verify that private pages stay out of shared charts and positive activity follows the EAT calendar on SQLite and local D1.
 - [x] Verify calendar selection, period changes, group totals, and phone layout in Chromium at 320px and 390px.
 
+## Reading Stats and reminders — Phase 2
+
+- [x] Keep reminders open until positive reading is logged or the date expires. Include yesterday during its grace window and give standalone reading a catch-up day.
+- [x] Add rotating prompts and open the matching book and date directly from Notifications.
+- [x] Verify opt-out, scheduled hour, midnight, paused dates, zero-page saves, and positive corrections on SQLite and local D1.
+- [x] Verify that the actual editor opens yesterday and the reminder clears after saving in phone-width Chromium. Recheck both themes and the wider layout.
+
 ---
 
 ## Decisions / Notes Log

@@ -9,7 +9,7 @@
 
 ## Phase 2 · Pending reading reminders
 
-- Keep the existing opt-in and EAT hour in Notifications. At the chosen hour, surface open reminders for today. Surface a second chance for yesterday while the date is eligible and its grace window is still open. Personal reading has a one-day catch-up window.
+- Keep the existing opt-in and EAT hour in Notifications. At the chosen hour, surface open reminders for today. Surface a second chance for yesterday while the date is eligible and its grace window is still open. For readers without an eligible challenge on that date, check standalone Library books and allow a one-day catch-up window.
 - Keep each reminder actionable until a positive entry is saved for the matching day and destination. Opening a reminder does not dismiss it. A positive entry below a challenge target closes the logging reminder. The challenge outcome still shows the shortfall. Zero pages, missing entries, closed dates, and paused or ineligible days follow their own rules.
-- Link each reminder to that date in the correct editor. Show the active count near Notifications on Today. Use short original messages that rotate by date, including distinct copy for a second chance. Keep inbox history for group and ownership notices. Deliver the new prompts inside the Mini App.
+- Link each reminder to that date in the correct editor. Show the active count near Notifications on Today. Use short original messages that rotate by date, including distinct copy for a second chance. Keep inbox history for group and ownership notices. Refresh the open reminders when the Mini App loads Today or Notifications.
 - Verify the chosen hour, yesterday across EAT midnight, grace expiration, zero pages versus positive entries, edits, multiple sources, opt-out, and the exact date in the editor. Commit each unit, push the phase, then deploy the final revision to the isolated test Worker.
