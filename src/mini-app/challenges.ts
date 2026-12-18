@@ -18,6 +18,7 @@ import { readingDayCards, adjustmentForm } from './reading-days.js';
 import { noticeCards, reminderForm, type Inbox } from './notices.js';
 import { inviteCards, inviteForm } from './invites.js';
 import { editionCover } from './book-art.js';
+import { statsContent, type ReadingStats, type StatsSelection } from './reading-stats.js';
 
 const roles: Record<ChallengeRole, string> = {
   owner: 'Owner',
@@ -450,6 +451,17 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       sections.append(tab);
     }
     panel.append(sections);
+    panel.append(button('Reading Stats', () => showStats(active === 'History'
+      ? () => showHistory() : () => showLibrary(active)), 'back-button stats-link'));
+  }
+
+  function showStats(back: () => void, selection: StatsSelection = { weeks: '12', source: 'all' }, challengeId?: number) {
+    const params = new URLSearchParams({ weeks: selection.weeks, source: selection.source });
+    const path = challengeId === undefined ? '/api/me/stats' : `/api/challenges/${challengeId}/stats`;
+    void show(challengeId === undefined ? 'Reading Stats' : 'Challenge Stats',
+      () => request<ReadingStats>(`${path}?${params}`),
+      (view) => panel.append(statsContent(view, selection, challengeId !== undefined,
+        (next) => showStats(back, next, challengeId))), back);
   }
 
   function showLibrary(section: 'Reading' | 'Completed' = 'Reading', pageIndex = 0) {
@@ -698,6 +710,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     const returnToMembers = () => showMembers(item, back, pageIndex);
     const active = item.status === 'active' && !item.archivedOn;
     void show('Members & Reading', () => request<MiniAppMemberProgress>(`${path}?page=${pageIndex}`), (result) => {
+      panel.append(button('Challenge Stats', () => showStats(returnToMembers, undefined, item.id), 'back-button stats-link'));
       panel.append(element('p', 'detail-state', item.name), memberList(result, active, (memberId, memberName) => {
         void show(memberName, () => request<MiniAppMemberDetails>(`${path}/${memberId}`), (details) => {
           panel.append(memberDetails(details, active));
