@@ -2,6 +2,7 @@ import { addDays, dateToEAT, todayEAT } from '../core/date';
 import type { DbClient } from '../core/db';
 import { listLibrary } from '../core/services/library';
 import { commitmentApplies } from '../core/services/reading-target';
+import { getReadingDayPolicy } from '../core/services/reading-days';
 import { libraryBook } from './mini-app-library';
 import { sanitizeText } from '../core/input';
 import type { MiniAppTodayChallenge } from '../mini-app/contracts';
@@ -101,7 +102,8 @@ export async function runLogging(
       return { status: 200, data: { challenges: items.map(({ challenge }) => ({ id: challenge.id, name: challenge.name })) } };
     }
     if (route.kind === 'books') {
-      const { challenge, membership, commitments, today } = await getReadingOptions(db, route.challengeId, userId);
+      const { challenge, membership, commitments, today } = await getReadingOptions(db, route.challengeId, userId, true);
+      const policy = await getReadingDayPolicy(db, challenge.id);
       return { status: 200, data: {
         name: challenge.name,
         firstDate: challenge.start_date,
@@ -113,7 +115,9 @@ export async function runLogging(
             book.effective_on, challenge.start_date, dateToEAT(membership.joined_at ?? membership.created_at),
           ].sort().at(-1),
           lastDate: book.retired_on === null ? undefined : addDays(book.retired_on, -1),
-          canReplace: challenge.penalty_birr === 0 && commitmentApplies(book, today) && book.retired_on === null
+          canReplace: (challenge.penalty_birr === 0 || Boolean(policy && policy.firstDate <= addDays(today, 1)))
+            && commitmentApplies(book, today) && book.retired_on === null
+            && challenge.status === 'active' && !challenge.archived_on
             && (challenge.end_date === null || challenge.end_date > today),
         })),
       } };

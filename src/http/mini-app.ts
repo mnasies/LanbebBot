@@ -64,22 +64,28 @@ async function readBody(request: Request, maxBytes: number): Promise<Record<stri
 
 function challengeAction(path: string, method: string): { action: Action; allow: string } | null {
   if (path === '/api/challenges' && method !== 'GET') return { action: { kind: 'create' }, allow: 'GET, POST' };
-  const [, challenge, operation, decision] = /^\/api\/challenges\/(\d+)\/(invites|commitments|join-requests|management|replace-book)(?:\/(\d+)\/decision)?$/.exec(path) ?? [];
+  const [, challenge, operation, subject, verb] = /^\/api\/challenges\/(\d+)\/(invites|commitments|join-requests|management|replace-book|participation)(?:\/(\d+)\/(decision|revoke))?$/.exec(path) ?? [];
   const challengeId = Number(challenge);
   if (!Number.isSafeInteger(challengeId) || challengeId <= 0) return null;
-  if (decision !== undefined) {
-    const membershipId = Number(decision);
-    return operation === 'join-requests' && Number.isSafeInteger(membershipId) && membershipId > 0
-      ? { action: { kind: 'decision', challengeId, membershipId }, allow: 'POST' } : null;
+  if (subject !== undefined) {
+    const id = Number(subject);
+    if (!Number.isSafeInteger(id) || id < 1) return null;
+    if (operation === 'invites' && verb === 'revoke') return { action: { kind: 'revoke', challengeId, inviteId: id }, allow: 'POST' };
+    if (operation === 'join-requests' && verb === 'decision') return { action: { kind: 'decision', challengeId, membershipId: id }, allow: 'POST' };
+    return null;
   }
   if (operation === 'join-requests') {
     return { action: { kind: method === 'GET' ? 'queue' : 'join', challengeId }, allow: 'GET, POST' };
   }
   if (operation === 'replace-book') return { action: { kind: 'replace', challengeId }, allow: 'POST' };
+  if (operation === 'participation') return { action: { kind: 'participation', challengeId }, allow: 'POST' };
   if (operation === 'management') {
     return { action: { kind: method === 'PUT' ? 'edit' : 'activity', challengeId }, allow: 'PUT, POST' };
   }
-  return { action: { kind: operation === 'invites' ? 'invite' : 'setup', challengeId }, allow: 'POST' };
+  if (operation === 'invites') {
+    return { action: { kind: method === 'GET' ? 'invites' : 'invite', challengeId }, allow: 'GET, POST' };
+  }
+  return { action: { kind: 'setup', challengeId }, allow: 'POST' };
 }
 
 export async function handleMiniAppRequest(request: Request, options: MiniAppOptions): Promise<Response> {

@@ -138,7 +138,7 @@ export async function listApprovedChallengesForUser(
   }));
 }
 
-export async function getReadingOptions(db: DbClient, challengeId: number, userId: number) {
+export async function getReadingOptions(db: DbClient, challengeId: number, userId: number, allowGrace = false) {
   const [challenge, membership] = await Promise.all([
     getChallengeById(db, challengeId),
     findByChallengeAndUser(db, challengeId, userId),
@@ -149,7 +149,8 @@ export async function getReadingOptions(db: DbClient, challengeId: number, userI
   if (membership?.status !== 'approved') {
     throw new ReadingLogError('not_found', 'You must be an approved member of this challenge to log reading.');
   }
-  if (challenge.archived_on !== null || challenge.status !== 'active') {
+  if ((challenge.archived_on !== null || challenge.status !== 'active')
+    && !(allowGrace && await getReadingDayPolicy(db, challengeId))) {
     throw new ReadingLogError('closed', 'Reading can only be logged while the challenge is active.');
   }
   const commitments = await listCommitmentsByMembership(db, membership.id, true);
@@ -159,7 +160,7 @@ export async function getReadingOptions(db: DbClient, challengeId: number, userI
 export async function getEditableLog(
   db: DbClient, input: Pick<LogReadingInput, 'userId' | 'challengeId' | 'commitmentId' | 'logDate'>,
 ) {
-  const { challenge, membership, commitments, today } = await getReadingOptions(db, input.challengeId, input.userId);
+  const { challenge, membership, commitments, today } = await getReadingOptions(db, input.challengeId, input.userId, true);
   const book = commitments.find((candidate) => candidate.id === input.commitmentId);
   if (!book) {
     throw new ReadingLogError('not_found', 'Selected book commitment does not belong to your membership.');
@@ -179,6 +180,9 @@ export async function getEditableLog(
   const policy = await getReadingDayPolicy(db, challenge.id);
   if (policy && (input.logDate < policy.nextDate || new Date().toISOString() >= readingDeadline(input.logDate, challenge.grace_period_days))) {
     throw new ReadingLogError('closed', 'The grace period ended for this reading date.');
+  }
+  if (policy && input.logDate < dateToEAT(book.created_at)) {
+    throw new ReadingLogError('closed', 'This book was not assigned to the challenge on that date.');
   }
   if (!commitmentApplies(book, input.logDate)
     || (book.effective_on !== null && input.logDate < dateToEAT(membership.joined_at ?? membership.created_at))) {

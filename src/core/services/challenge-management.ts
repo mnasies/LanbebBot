@@ -2,6 +2,7 @@ import { isValidDateString, todayEAT } from '../date';
 import type { DbClient } from '../db';
 import { getById } from '../models/challenge';
 import type { Challenge } from '../types';
+import { getReadingDayPolicy } from './reading-days';
 
 export type ChallengeAction = 'pause' | 'resume' | 'end' | 'archive' | 'restore' | 'close_enrollment' | 'open_enrollment';
 
@@ -34,20 +35,21 @@ export async function canEditSchedule(db: DbClient, challenge: Challenge): Promi
   return Boolean(row?.editable);
 }
 
-export function managementActions(challenge: Challenge, date = todayEAT()): ChallengeAction[] {
+export function managementActions(challenge: Challenge, date = todayEAT(), finalizedDays = false): ChallengeAction[] {
   if (challenge.archived_on !== null) return ['restore'];
   if (challenge.status === 'ended' || (challenge.end_date !== null && challenge.end_date < date)) return ['archive'];
 
   const actions: ChallengeAction[] = [];
+  const canReschedule = challenge.penalty_birr === 0 || finalizedDays;
   if (challenge.status === 'paused') {
     actions.push('archive');
-    if (challenge.penalty_birr === 0) actions.push('resume');
-    if (challenge.penalty_birr === 0 && date >= challenge.start_date) actions.push('end');
+    if (canReschedule) actions.push('resume');
+    if (canReschedule && date >= challenge.start_date) actions.push('end');
     return actions;
   }
   actions.push(challenge.enrollment_open ? 'close_enrollment' : 'open_enrollment');
-  if (challenge.penalty_birr === 0) actions.push('pause');
-  if (challenge.penalty_birr === 0 && date >= challenge.start_date) actions.push('end');
+  if (canReschedule) actions.push('pause');
+  if (canReschedule && date >= challenge.start_date) actions.push('end');
   return actions;
 }
 
@@ -95,7 +97,8 @@ export async function changeChallengeActivity(
 ) {
   const challenge = await ownedChallenge(db, challengeId, userId, version);
   const date = todayEAT();
-  if (!managementActions(challenge, date).includes(action)) {
+  const policy = await getReadingDayPolicy(db, challenge.id);
+  if (!managementActions(challenge, date, Boolean(policy && date >= policy.firstDate)).includes(action)) {
     throw new ChallengeManagementError('closed', 'This action is unavailable for the challenge’s current status or penalty rules.');
   }
   const naturallyEnded = challenge.end_date !== null && challenge.end_date < date;

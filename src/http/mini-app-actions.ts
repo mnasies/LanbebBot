@@ -1,5 +1,5 @@
 import { notifyJoinDecision, notifyJoinRequest, type TelegramJoinApi } from '../bot/join-notifications';
-import { isValidDateString, todayEAT } from '../core/date';
+import { addDays, isValidDateString, todayEAT } from '../core/date';
 import type { DbClient } from '../core/db';
 import { sanitizeText } from '../core/input';
 import { getById as getChallengeById } from '../core/models/challenge';
@@ -12,12 +12,15 @@ import { JoinReviewError, reviewJoinRequest, submitJoinRequest } from '../core/s
 import { replaceChallengeBook } from '../core/services/book-replacement';
 import { getLibraryBook, LibraryError } from '../core/services/library';
 import { ReadingLogError, setInitialCommitmentsForApprovedMember } from '../core/services/reading-log';
+import { closeParticipation, inviteInventory, revokeInvite } from '../core/services/participation';
+import { getReadingDayPolicy } from '../core/services/reading-days';
 import type { User } from '../core/types';
 
 export type Action =
   | { kind: 'create' }
   | { kind: 'edit' | 'activity' | 'replace'; challengeId: number }
-  | { kind: 'invite' | 'join' | 'queue' | 'setup'; challengeId: number }
+  | { kind: 'invite' | 'invites' | 'participation' | 'join' | 'queue' | 'setup'; challengeId: number }
+  | { kind: 'revoke'; challengeId: number; inviteId: number }
   | { kind: 'decision'; challengeId: number; membershipId: number };
 
 interface ActionContext {
@@ -130,7 +133,16 @@ export async function runChallengeAction(
   if (action.kind === 'create') return create(db, actor, body, finalizedDays);
   const { challengeId } = action;
   if (action.kind === 'edit' || action.kind === 'activity') return manage(db, actor, challengeId, action.kind, body);
-  if (action.kind === 'invite' || action.kind === 'queue' || action.kind === 'decision') {
+  if (action.kind === 'participation') {
+    const { reason, membershipId } = body ?? {};
+    if (reason !== 'withdraw' && reason !== 'leave' && reason !== 'remove') return failure('invalid_field', 400);
+    if (reason === 'remove' && !validInteger(membershipId, 1, Number.MAX_SAFE_INTEGER)) return failure('invalid_field', 400);
+    const saved = await closeParticipation(db, {
+      challengeId, actorId: actor.id, reason, membershipId: reason === 'remove' ? Number(membershipId) : undefined,
+    });
+    return saved ? { status: 200, data: { status: 'saved' } } : failure('closed', 409, ['This participation change is unavailable.']);
+  }
+  if (action.kind === 'invite' || action.kind === 'invites' || action.kind === 'revoke' || action.kind === 'queue' || action.kind === 'decision') {
     const challenge = await getChallengeById(db, challengeId);
     if (!challenge || challenge.owner_id !== actor.id) return failure('not_found', 404);
     if (action.kind === 'invite' && !canEnroll(challenge)) {
@@ -138,11 +150,24 @@ export async function runChallengeAction(
     }
   }
 
+  if (action.kind === 'invites') return { status: 200, data: { invites: await inviteInventory(db, challengeId, actor.id) } };
+  if (action.kind === 'revoke') {
+    const revoked = await revokeInvite(db, challengeId, actor.id, action.inviteId);
+    return revoked ? { status: 200, data: { status: 'revoked' } } : failure('not_found', 404);
+  }
   if (action.kind === 'invite') {
     const username = botUsername ?? (await telegram?.getMe())?.username;
     if (!username || !/^[A-Za-z0-9_]{1,32}$/.test(username)) return failure('app_unavailable', 503);
     try {
-      const invite = await createInviteLink(db, challengeId, actor.id);
+      const { through, maxUses } = body ?? {};
+      if ((maxUses != null && !validInteger(maxUses, 1, 10_000))
+        || (through != null && (typeof through !== 'string' || !isValidDateString(through) || through < todayEAT()))) {
+        return failure('invalid_field', 400, ['Choose a future expiry or leave it empty, and enter a valid use limit.']);
+      }
+      const invite = await createInviteLink(db, challengeId, actor.id, {
+        maxUses: typeof maxUses === 'number' ? maxUses : null,
+        expiresAt: typeof through === 'string' ? new Date(`${addDays(through, 1)}T00:00:00+03:00`).toISOString() : null,
+      });
       return { status: 201, data: { inviteUrl: `https://t.me/${username}?start=invite_${invite.token}` } };
     } catch (error) {
       return managementFailure(error);
@@ -172,7 +197,7 @@ export async function runChallengeAction(
     if (decision !== 'approved' && decision !== 'rejected') return failure('invalid_field', 400);
     try {
       const result = await reviewJoinRequest(db, action.membershipId, actor.id, decision, challengeId);
-      if (telegram) await notifyJoinDecision(telegram, result);
+      if (telegram && !await getReadingDayPolicy(db, challengeId)) await notifyJoinDecision(telegram, result);
       return { status: 200, data: { status: result.membership.status } };
     } catch (error) {
       if (!(error instanceof JoinReviewError)) throw error;
@@ -221,6 +246,6 @@ export async function runChallengeAction(
         return failure(result.code, 409, result.reasons);
     }
   }
-  if (telegram) await notifyJoinRequest(telegram, db, actor, result);
+  if (telegram && !await getReadingDayPolicy(db, challengeId)) await notifyJoinRequest(telegram, db, actor, result);
   return { status: 201, data: { status: result.membership.status } };
 }

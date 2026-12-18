@@ -271,7 +271,7 @@ export async function lookupInviteToken(
   }
 
   const invite = await db.get<InviteLink>(
-    'SELECT * FROM invite_links WHERE token = ?',
+    'SELECT * FROM invite_links WHERE token = ? AND revoked_at IS NULL',
     [cleanToken]
   );
 

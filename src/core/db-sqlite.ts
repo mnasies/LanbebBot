@@ -114,6 +114,10 @@ export function initSqliteSchema(db: Database.Database): void {
     if (!notices) {
       db.exec(readFileSync(new URL('../../migrations/0005_mini_app_notices.sql', import.meta.url), 'utf8'));
     }
+    const periods = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'membership_periods'").get();
+    if (!periods) {
+      db.exec(readFileSync(new URL('../../migrations/0006_participation_and_invites.sql', import.meta.url), 'utf8'));
+    }
   }).immediate();
 }
 

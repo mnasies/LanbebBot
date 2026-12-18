@@ -41,6 +41,7 @@ export async function memberProgress(
   if (!item) return null;
   return {
     name: formatUserLabel(item.user),
+    canRemove: item.user.id !== item.challenge.owner_id,
     dailyTarget: item.dailyTarget,
     todayPagesLogged: item.todayPagesLogged,
     books: item.bookProgress.map(memberBook),

@@ -1,7 +1,7 @@
 import type { DbClient } from '../core/db';
 import { listByMembership } from '../core/models/commitment';
 import { findByChallengeAndUser, listByChallenge } from '../core/models/membership';
-import { todayEAT } from '../core/date';
+import { dateToEAT, todayEAT } from '../core/date';
 import { getReadingDayPolicy } from '../core/services/reading-days';
 import { canEditSchedule, canEnroll, canReviewRequests, managementActions } from '../core/services/challenge-management';
 import {
@@ -69,11 +69,15 @@ async function toDetails(
       ? listByMembership(db, membership.id).then((items) => items.length === 0)
       : false,
     role === 'owner' ? canEditSchedule(db, challenge) : false,
-    membership?.status === 'approved' ? getReadingDayPolicy(db, challenge.id) : null,
+    getReadingDayPolicy(db, challenge.id),
   ]);
   return {
     ...summary(challenge, role),
     ...(readingDayPolicy ? { finalizedDaysFrom: readingDayPolicy.firstDate } : {}),
+    ...(role === 'member' || role === 'owner' ? {
+      canChangeParticipation: challenge.penalty_birr === 0
+        || Boolean(readingDayPolicy && readingDayPolicy.firstDate <= dateToEAT(challenge.created_at)),
+    } : {}),
     ...(membership?.status === 'rejected' ? { applicationStatus: 'declined' as const } : {}),
     description: challenge.description,
     ownerName: owner ? (owner.username ? `@${owner.username}` : owner.first_name) : null,
@@ -82,7 +86,8 @@ async function toDetails(
     acceptingApplications: canEnroll(challenge),
     reviewingApplications: canReviewRequests(challenge),
     management: role === 'owner'
-      ? { version: challenge.manage_version, scheduleEditable, actions: managementActions(challenge) }
+      ? { version: challenge.manage_version, scheduleEditable,
+        actions: managementActions(challenge, todayEAT(), Boolean(readingDayPolicy && todayEAT() >= readingDayPolicy.firstDate)) }
       : null,
     gracePeriodDays: challenge.grace_period_days,
     memberCount,

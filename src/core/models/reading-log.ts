@@ -80,15 +80,21 @@ export async function upsert(
       JOIN commitments b ON b.membership_id = m.id
       LEFT JOIN library_book_progress p ON p.id = b.library_book_id
       LEFT JOIN reading_logs prior ON prior.commitment_id = b.id AND prior.log_date = ?
-      WHERE m.id = ? AND b.id = ? AND m.status = 'approved' AND c.status = 'active' AND c.archived_on IS NULL
+      WHERE m.id = ? AND b.id = ? AND m.status = 'approved'
+        AND ((c.status = 'active' AND c.archived_on IS NULL) OR EXISTS (
+          SELECT 1 FROM reading_day_policy policy WHERE policy.challenge_id = c.id
+        ))
         AND c.start_date <= ? AND (c.end_date IS NULL OR c.end_date >= ?)
         AND NOT EXISTS (
           SELECT 1 FROM reading_day_policy p WHERE p.challenge_id = c.id
-            AND (p.next_date > ? OR ? < date(?, '-' || c.grace_period_days || ' days', '+3 hours'))
+            AND (p.next_date > ? OR ? < date(b.created_at, '+3 hours')
+              OR ? < date(?, '-' || c.grace_period_days || ' days', '+3 hours'))
         )
         AND (b.effective_on IS NULL OR (b.effective_on <= ? AND date(COALESCE(m.joined_at, m.created_at), '+3 hours') <= ?))
         AND (b.retired_on IS NULL OR b.retired_on > ?)
-        AND (c.penalty_birr > 0 OR p.id IS NULL OR ? <= MAX(
+        AND ((c.penalty_birr > 0 AND NOT EXISTS (
+          SELECT 1 FROM reading_day_policy policy WHERE policy.challenge_id = c.id AND policy.first_date <= ?
+        )) OR p.id IS NULL OR ? <= MAX(
           COALESCE(prior.pages_read, 0), p.total_pages - p.position + COALESCE(prior.pages_read, 0)
         ))
         AND COALESCE((
@@ -118,7 +124,9 @@ export async function upsert(
       input.logDate,
       input.logDate,
       input.logDate,
+      input.logDate,
       now,
+      input.logDate,
       input.logDate,
       input.logDate,
       input.logDate,

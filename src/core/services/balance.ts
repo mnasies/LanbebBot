@@ -123,22 +123,23 @@ export async function getBalances(
   userId: number,
   asOfDate: Date = new Date()
 ): Promise<UserChallengeBalances | null> {
-  const [challenge, myMembership] = await Promise.all([
+  const [challenge, myMembership, policy] = await Promise.all([
     getChallengeById(db, challengeId),
     findByChallengeAndUser(db, challengeId, userId),
-  ]);
-
-  if (!challenge || !myMembership || myMembership.status !== 'approved') {
-    return null;
-  }
-
-  const [policy, approvedMemberships] = await Promise.all([
     getReadingDayPolicy(db, challengeId),
-    listByChallenge(db, challengeId, 'approved'),
   ]);
+
+  if (!challenge || !myMembership) return null;
+  const memberships = policy ? await db.all<Membership>(
+    `SELECT m.* FROM memberships m WHERE m.challenge_id = ? AND (m.status = 'approved'
+        OR EXISTS (SELECT 1 FROM membership_periods p WHERE p.membership_id = m.id))
+     ORDER BY m.id`, [challengeId],
+  ) : await listByChallenge(db, challengeId, 'approved');
+  if (!memberships.some((member) => member.id === myMembership.id)) return null;
+
   const through = lastClosedReadingDate(challenge.grace_period_days, asOfDate);
   const [myMissedDays, finalized] = await Promise.all([
-    legacyMissedDays(db, challengeId, myMembership.id, asOfDate, policy?.firstDate),
+    myMembership.status === 'approved' ? legacyMissedDays(db, challengeId, myMembership.id, asOfDate, policy?.firstDate) : [],
     policy ? listFinalizedReadingDays(db, challengeId, through) : [],
   ]);
   const byMember = new Map<number, Map<string, FinalizedReadingDay>>();
@@ -154,14 +155,14 @@ export async function getBalances(
   let totalOwedByMe = 0;
   let totalOwedToMe = 0;
 
-  for (const otherMembership of approvedMemberships) {
+  for (const otherMembership of memberships) {
     if (otherMembership.id === myMembership.id) {
       continue;
     }
 
     const [otherUser, otherMissedDays] = await Promise.all([
       findUserById(db, otherMembership.user_id),
-      legacyMissedDays(db, challengeId, otherMembership.id, asOfDate, policy?.firstDate),
+      otherMembership.status === 'approved' ? legacyMissedDays(db, challengeId, otherMembership.id, asOfDate, policy?.firstDate) : [],
     ]);
     if (!otherUser) {
       continue;
@@ -218,7 +219,10 @@ export async function getUserBalances(
     `SELECT c.id
      FROM memberships m
      JOIN challenges c ON c.id = m.challenge_id
-     WHERE m.user_id = ? AND m.status = 'approved' AND c.status IN ('active', 'ended')
+     WHERE m.user_id = ? AND (m.status = 'approved' OR EXISTS (
+         SELECT 1 FROM membership_periods p JOIN reading_day_policy policy ON policy.challenge_id = c.id
+         WHERE p.membership_id = m.id
+       ))
      ORDER BY c.created_at DESC, c.id DESC`,
     [userId]
   );

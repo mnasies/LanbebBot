@@ -41,14 +41,13 @@ function finalizeDay(challengeId: number, date: string, now: Date): DbStatementS
         b.total_pages - b.starting_page AS capacity
       FROM reading_day_policy policy
       JOIN challenges c ON c.id = policy.challenge_id
-      JOIN memberships m ON m.challenge_id = c.id AND m.status = 'approved'
+      JOIN memberships m ON m.challenge_id = c.id
       JOIN commitments b ON b.membership_id = m.id
       CROSS JOIN args
       WHERE c.id = args.challenge_id AND policy.next_date = args.target_date AND c.start_date <= args.target_date
         AND (c.end_date IS NULL OR c.end_date >= args.target_date)
-        AND (CASE WHEN m.user_id = c.owner_id
-          THEN date(COALESCE(m.joined_at, m.created_at), '+3 hours')
-          ELSE date(COALESCE(m.joined_at, m.created_at), '+1 day', '+3 hours') END) <= args.target_date
+        AND EXISTS (SELECT 1 FROM membership_periods period WHERE period.membership_id = m.id
+          AND period.starts_on <= args.target_date AND (period.ends_before IS NULL OR period.ends_before > args.target_date))
         AND date(b.created_at, '+3 hours') <= args.target_date
         AND (b.effective_on IS NULL OR b.effective_on <= args.target_date)
         AND (b.retired_on IS NULL OR b.retired_on > args.target_date)

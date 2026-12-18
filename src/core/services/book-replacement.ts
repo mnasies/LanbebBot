@@ -5,14 +5,16 @@ import { getChallengeRules } from './challenge';
 import { validateCommitments } from './commitment';
 import { getReadingOptions, ReadingLogError } from './reading-log';
 import { commitmentApplies } from './reading-target';
+import { getReadingDayPolicy } from './reading-days';
 
 export async function replaceChallengeBook(
   db: DbClient, userId: number, challengeId: number, commitmentId: number, replacement: CommitmentInput,
 ) {
   const { challenge, membership, commitments, today } = await getReadingOptions(db, challengeId, userId);
   const date = addDays(today, 1);
-  if (challenge.penalty_birr !== 0 || (challenge.end_date && challenge.end_date < date)) {
-    throw new ReadingLogError('closed', 'Book switching is available for penalty-free challenges with reading days still ahead.');
+  const policy = await getReadingDayPolicy(db, challengeId);
+  if ((challenge.penalty_birr !== 0 && (!policy || date < policy.firstDate)) || (challenge.end_date && challenge.end_date < date)) {
+    throw new ReadingLogError('closed', 'This challenge cannot switch books under its current settings.');
   }
   const current = commitments.find((book) => book.id === commitmentId);
   if (!current) throw new ReadingLogError('not_found', 'Book commitment not found.');
@@ -38,8 +40,10 @@ export async function replaceChallengeBook(
           AND (SELECT MAX(id) FROM commitments WHERE membership_id = ?) = ?
           AND EXISTS (SELECT 1 FROM memberships m JOIN challenges c ON c.id = m.challenge_id
             WHERE m.id = ? AND m.status = 'approved' AND c.status = 'active' AND c.archived_on IS NULL
-              AND c.penalty_birr = 0 AND (c.end_date IS NULL OR c.end_date >= ?))`,
-      params: [date, commitmentId, membership.id, membership.id, maxId, membership.id, date],
+            AND (c.penalty_birr = 0 OR EXISTS (
+              SELECT 1 FROM reading_day_policy p WHERE p.challenge_id = c.id AND p.first_date <= ?
+            )) AND (c.end_date IS NULL OR c.end_date >= ?))`,
+      params: [date, commitmentId, membership.id, membership.id, maxId, membership.id, date, date],
     },
     insertCommitments([{ ...replacement, effectiveOn: date }], 'm.id = ? AND changes() = 1', [membership.id]),
   ]);

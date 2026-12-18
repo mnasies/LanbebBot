@@ -244,12 +244,13 @@ export async function submitJoinRequest(
           AND (c.end_date IS NULL OR c.end_date >= ?) AND (
           (? IS NULL AND c.visibility = 'public') OR EXISTS (
             SELECT 1 FROM invite_links i WHERE i.challenge_id = c.id AND i.token = ?
+              AND i.revoked_at IS NULL
               AND (i.expires_at IS NULL OR julianday(i.expires_at) > julianday(?))
               AND (i.max_uses IS NULL OR i.use_count < i.max_uses)
           )
         )
         ON CONFLICT(challenge_id, user_id) DO UPDATE SET
-          status = 'pending', joined_at = NULL, created_at = excluded.created_at
+          status = 'pending', joined_at = NULL, left_on = NULL, created_at = excluded.created_at
         WHERE memberships.status IN ('rejected', 'left')`,
       params: [userId, now, challengeId, date, token, token, now],
     },
