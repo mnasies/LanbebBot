@@ -3,6 +3,7 @@ import type { DbClient } from '../core/db';
 import { listLibrary } from '../core/services/library';
 import { commitmentApplies } from '../core/services/reading-target';
 import { getReadingDayPolicy } from '../core/services/reading-days';
+import { listReadingReminders } from '../core/services/reading-reminders';
 import { libraryBook } from './mini-app-library';
 import { sanitizeText } from '../core/input';
 import type { MiniAppTodayChallenge } from '../mini-app/contracts';
@@ -45,7 +46,7 @@ type TodayRow = {
 
 async function readToday(db: DbClient, userId: number) {
   const date = todayEAT();
-  const [rows, library] = await Promise.all([db.all<TodayRow>(
+  const [rows, library, reminders] = await Promise.all([db.all<TodayRow>(
     `SELECT c.id, c.name, m.status = 'pending' AS pending,
       b.id AS bookId, b.library_book_id AS libraryBookId, b.book_title AS title, b.total_pages AS totalPages,
       CASE WHEN policy.first_date <= ? AND (date(b.created_at, '+3 hours') > ?
@@ -69,7 +70,7 @@ async function readToday(db: DbClient, userId: number) {
     GROUP BY c.id, m.id, b.id
     ORDER BY c.created_at DESC, c.id DESC, b.id ASC`,
     [date, date, date, date, date, date, date, date, date, date, userId, date, date],
-  ), listLibrary(db, userId)]);
+  ), listLibrary(db, userId), listReadingReminders(db, userId)]);
   const creditedBooks = new Set<number>();
   const challenges = new Map<number, MiniAppTodayChallenge>();
   for (const row of rows) {
@@ -87,7 +88,7 @@ async function readToday(db: DbClient, userId: number) {
     challenge.dailyTarget += row.pagesPerDay;
     challenge.pagesToday += row.pagesToday;
   }
-  return { date, challenges: [...challenges.values()],
+  return { date, challenges: [...challenges.values()], pendingReminders: reminders.length,
     personalBooks: library.filter((book) => !creditedBooks.has(book.id) && book.position < book.total_pages).map(libraryBook),
   };
 }

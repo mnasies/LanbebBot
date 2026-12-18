@@ -5,7 +5,6 @@ import type { BotContext } from './bot/session';
 import { createD1Db, type D1DatabaseLike } from './core/db';
 import { handleMiniAppRequest, isMiniAppPath, type MiniAppOptions } from './http/mini-app';
 import { finalizeDueReadingDays } from './core/services/reading-days';
-import { createDueReminders } from './core/services/mini-app-notices';
 
 export interface Env {
   DB: D1DatabaseLike;
@@ -34,7 +33,6 @@ export default {
       const db = createD1Db(env.DB);
       const now = new Date(controller.scheduledTime);
       await finalizeDueReadingDays(db, now);
-      await createDueReminders(db, now);
     }
   },
 
