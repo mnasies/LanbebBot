@@ -302,3 +302,4 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Make Profile a keyboard-accessible destination for personal statistics and balances. Keep group statistics inside Members & Reading.
 - [x] Return readers to their originating view after saving, with a confirmation and refreshed progress. Remove duplicate navigation from Today, Library, and challenge details.
 - [x] Exercise profile navigation, filter persistence, both log types and challenge statistics in Chromium at 390px.
+- [x] Add a cumulative pages chart, weekday totals, most pages in a day and active-day percentage using the existing filtered daily data. Check empty, personal-only, combined and challenge results in Chromium.

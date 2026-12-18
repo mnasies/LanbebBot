@@ -590,3 +590,24 @@ button:disabled { opacity: 0.52; cursor: default; }
 .quick-log fieldset { padding: 0; border: 0; }
 .quick-log fieldset > .detail-state { margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.stats-total {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
+  align-items: center;
+  column-gap: 1rem;
+}
+.stats-total > dt { align-self: end; }
+.stats-total > dd:first-of-type { align-self: start; font-size: clamp(2.1rem, 8vw, 3.5rem); }
+.stats-total .stats-trend { grid-area: 1 / 2 / span 2; margin: 0; }
+.cumulative-chart { margin: 0; font: 600 0.75rem/1.4 system-ui, sans-serif; }
+.cumulative-chart svg { display: block; width: 100%; height: 3.5rem; margin: 0.4rem 0; border-bottom: 1px solid currentColor; }
+.cumulative-chart polyline { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; }
+.chart-axis { display: flex; justify-content: space-between; gap: 0.3rem; font-variant-numeric: tabular-nums; }
+.metric-note { display: block; margin-top: 0.3rem; color: var(--muted); font: 500 0.75rem/1.4 system-ui, sans-serif; }
+.weekday-chart { display: grid; gap: 0.55rem; margin: 0.8rem 0 0; }
+.weekday-chart > div { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: 0.55rem; font-size: 0.82rem; }
+.weekday-chart dd { display: flex; align-items: center; gap: 0.6rem; justify-content: space-between; margin: 0; font-variant-numeric: tabular-nums; }
+.weekday-track { width: 62%; height: 0.45rem; background: var(--tint); }
+.weekday-track > span { display: block; height: 100%; background: var(--accent); }

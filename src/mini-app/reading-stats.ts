@@ -55,19 +55,81 @@ function filters(view: ReadingStats, selected: StatsSelection, group: boolean, c
   return controls;
 }
 
+function cumulativePages(view: ReadingStats) {
+  const figure = element('figure', 'cumulative-chart');
+  const caption = element('figcaption', undefined, 'Cumulative pages');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 320 60');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  let total = 0;
+  const points = view.days.map((day, index) => {
+    total += day.pages;
+    const x = (index + 1) * 320 / view.days.length;
+    const y = 58 - total * 56 / Math.max(1, view.totalPages);
+    return `${x.toFixed(2)},${y.toFixed(2)}`;
+  });
+  const line = document.createElementNS(svg.namespaceURI!, 'polyline');
+  line.setAttribute('points', ['0,58', ...points].join(' '));
+  line.setAttribute('vector-effect', 'non-scaling-stroke');
+  svg.append(line);
+  const axis = element('div', 'chart-axis');
+  axis.append(element('span', undefined, labelDate(view.firstDay)), element('span', undefined, labelDate(view.today)));
+  figure.append(caption, svg, axis);
+  return figure;
+}
+
 function metrics(view: ReadingStats) {
   const cards = element('dl', 'stats-metrics');
-  for (const [label, value] of [
-    ['Pages read', view.totalPages],
-    ['Active days', view.readingDays],
-    ['Best streak (days)', view.bestStreak],
-    ['Pages per active day', view.averagePages],
+  const lead = element('div', 'stats-metric stats-total');
+  const amount = element('dd', undefined, number.format(view.totalPages));
+  const chart = element('dd', 'stats-trend');
+  chart.append(cumulativePages(view));
+  lead.append(element('dt', undefined, 'Pages read'), amount, chart);
+  cards.append(lead);
+  const best = view.days.reduce<ReadingStats['days'][number] | undefined>((peak, day) =>
+    day.pages > (peak?.pages ?? 0) ? day : peak, undefined);
+  const rate = view.days.length ? Math.round(100 * view.readingDays / view.days.length) : 0;
+  for (const [label, value, note] of [
+    ['Active days', view.readingDays, `${rate}% of this period`],
+    ['Best streak', view.bestStreak, 'consecutive days'],
+    ['Pages per active day', view.averagePages, 'daily average'],
+    ['Most pages in a day', best?.pages ?? 0, best ? labelDate(best.date, weekdayDate) : 'No entries yet'],
   ] as const) {
     const item = element('div', 'stats-metric');
-    item.append(element('dt', undefined, label), element('dd', undefined, number.format(value)));
+    const count = element('dd', undefined, number.format(value));
+    count.append(element('span', 'metric-note', note));
+    item.append(element('dt', undefined, label), count);
     cards.append(item);
   }
   return cards;
+}
+
+function weekdayPages(days: ReadingStats['days']) {
+  const section = element('section', 'stats-section weekday-pages');
+  section.append(element('h3', undefined, 'Pages by weekday'));
+  const totals = [0, 0, 0, 0, 0, 0, 0];
+  for (const day of days) {
+    const index = (new Date(day.date + 'T00:00:00Z').getUTCDay() + 6) % 7;
+    totals[index] = totals[index]! + day.pages;
+  }
+  const peak = Math.max(1, ...totals);
+  const rows = element('dl', 'weekday-chart');
+  for (const [index, label] of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].entries()) {
+    const value = totals[index]!;
+    const row = element('div');
+    const count = element('dd', undefined, pagesLabel(value));
+    const track = element('span', 'weekday-track');
+    track.setAttribute('aria-hidden', 'true');
+    const bar = element('span');
+    bar.style.width = `${100 * value / peak}%`;
+    track.append(bar);
+    count.prepend(track);
+    row.append(element('dt', undefined, label), count);
+    rows.append(row);
+  }
+  section.append(rows);
+  return section;
 }
 
 function readingCalendar(days: ReadingStats['days']) {
@@ -211,6 +273,6 @@ export function statsContent(view: ReadingStats, selection: StatsSelection, grou
     ? 'Totals include pages credited to this challenge. A group streak counts dates when anyone in the group read.'
     : 'Totals use the pages you logged across the selected sources. Dates use East Africa Time.'));
   if (!view.totalPages) content.append(element('p', 'notice', 'No reading pages in this period yet.'));
-  content.append(readingCalendar(view.days), weeklyPages(view.days), dataTable(view.days));
+  content.append(readingCalendar(view.days), weeklyPages(view.days), weekdayPages(view.days), dataTable(view.days));
   return content;
 }
