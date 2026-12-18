@@ -243,6 +243,20 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Verify cutoff, overlap, late joins, zero pages, adjustment, retry and notice access on SQLite and local D1. Verify reminder settings in phone-width Chromium.
 - [x] Apply migrations 0004 and 0005 to isolated staging, deploy Worker version `2974bb66` with its scheduled trigger, and verify assets, session protection and webhook.
 
+## Advanced Mini App features — Phase B
+
+- [x] Issue limited and expiring invites, revoke issued links and show their status to owners.
+- [x] Withdraw applications, leave, remove and rejoin with dated participation periods. Enable ETB lifecycle and switch controls for challenges using finalized days.
+- [x] Run SQLite and local D1 checks for membership and invite races, history and ETB carry-over. Exercise the invite controls at phone width.
+- [x] Apply migration 0006 and verify staging Worker version `7f9a6b5d`.
+
+## Advanced Mini App features — Phase C
+
+- [x] Rehearse legacy balance carry-in, no backdated notices, and migration/restore on test data.
+- [x] Verify signed launch, invites, applications, approvals, a saved position, private history, and archives for both penalty modes on the test Worker with synthetic accounts.
+- [x] Document the phone walkthrough, rollout and rollback in [the beta review guide](MINI_APP_BETA_REVIEW.md).
+- [ ] Complete the physical Telegram trial before production release.
+
 ---
 
 ## Decisions / Notes Log
