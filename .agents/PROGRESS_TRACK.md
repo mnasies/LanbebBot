@@ -255,6 +255,8 @@ The Today screen derives position from each book commitment’s reading entries.
 - [x] Rehearse legacy balance carry-in, no backdated notices, and migration/restore on test data.
 - [x] Verify signed launch, invites, applications, approvals, a saved position, private history, and archives for both penalty modes on the test Worker with synthetic accounts.
 - [x] Document the phone walkthrough, rollout and rollback in [the beta review guide](MINI_APP_BETA_REVIEW.md).
+- [x] Run all Mini App regressions on SQLite and local D1. 29 passed, with the optional external snapshot check skipped. The isolated restore rehearsal passed separately in the same suite.
+- [x] Redeploy and verify the beta candidate as staging Worker version `a4729d2b`.
 - [ ] Complete the physical Telegram trial before production release.
 
 ---
