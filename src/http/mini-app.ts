@@ -10,6 +10,7 @@ import { loggingRoute, runLogging } from './mini-app-logging';
 import { memberProgress, memberRoute } from './mini-app-members';
 import { readingDayRoute, runReadingDays } from './mini-app-reading-days';
 import { noticesRoute, runNotices } from './mini-app-notices';
+import { statsRoute, runStats } from './mini-app-stats';
 
 export interface MiniAppOptions {
   db: DbClient;
@@ -106,8 +107,9 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
   const balance = balanceRoute(path);
   const dayChallenge = readingDayRoute(path);
   const notices = noticesRoute(path);
+  const stats = statsRoute(path);
   const isPost = path === '/api/session' || path === '/api/invites/preview';
-  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member || balance);
+  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member || balance || stats);
   if (!isPost && !isGet && !challengeWrite && !logging && !library && !dayChallenge && !notices) return json({ error: 'not_found' }, 404);
   const allow = library?.allow ?? logging?.allow ?? challengeWrite?.allow ?? notices?.allow
     ?? (dayChallenge ? 'GET, POST' : isPost ? 'POST' : 'GET');
@@ -163,6 +165,10 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     if (notices) {
       const body = notices.kind === 'reminder' ? await readBody(request, maxFormRequestBytes) : null;
       const result = await runNotices(options.db, user.id, notices, searchParams, body);
+      return json(result.data, result.status);
+    }
+    if (stats) {
+      const result = await runStats(options.db, user.id, stats.challengeId, searchParams);
       return json(result.data, result.status);
     }
 
