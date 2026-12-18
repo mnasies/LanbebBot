@@ -319,14 +319,14 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
         element('p', 'detail-state', item.acceptingApplications ? 'Accepting applications' : 'Applications closed'),
       );
       if (notice) panel.append(element('p', 'notice', notice));
-      const members = element('div', 'form-actions');
+      const members = element('div', 'action-list');
       members.append(
         button(`Pending requests (${item.pendingCount})`, () => showQueue(id, refresh, item.reviewingApplications), 'secondary-button'),
         button('Invite links', () => showInvites(item, refresh), 'secondary-button'),
       );
       panel.append(members);
       if (!item.archivedOn) {
-        panel.append(button('Edit details', () => {
+        members.append(button('Edit details', () => {
           const { form, values } = challengeDetailsForm(item);
           showForm('Edit challenge details', refresh, form, 'Save details',
             () => request(path, {
@@ -337,7 +337,7 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
             () => refresh('The save couldn’t be confirmed. Check the current details.'));
         }, 'primary-button'));
       }
-      const controls = element('div', 'form-actions');
+      const controls = element('div', 'action-list');
       for (const action of settings.actions) {
         const [label, description] = activityLabels[action];
         controls.append(button(label, () => {
@@ -389,16 +389,18 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
     }
     panel.append(info);
 
+    const actions = element('div', 'action-list');
+    panel.append(actions);
     if (item.role === 'pending') {
       panel.append(element('p', 'notice', 'Your join request is waiting for the owner’s approval.'));
-      panel.append(button('Withdraw application', () => confirmParticipation(item.id, 'withdraw', reload), 'secondary-button'));
+      actions.append(button('Withdraw application', () => confirmParticipation(item.id, 'withdraw', reload), 'secondary-button'));
     }
     if (item.applicationStatus === 'declined') {
       panel.append(element('p', 'notice', 'Your last application was declined.'));
     }
     if ((item.needsInitialBooks && item.reviewingApplications) || (item.role === 'visitor' && item.acceptingApplications)) {
       const joining = item.role === 'visitor';
-      panel.append(button(joining ? 'Request to join' : 'Set up your books',
+      actions.append(button(joining ? 'Request to join' : 'Set up your books',
         () => showBooks(item, reload, () => {
           if (invite) openChallenge(item.id, showMine, joining ? 'Join request sent.' : 'Books saved.');
           else returnAfterSave(reload, joining ? 'Join request sent.' : 'Books saved.');
@@ -406,24 +408,24 @@ export function showChallenges(token: string, account: MiniAppAccount): void {
         'primary-button'));
     }
     if ((item.role === 'owner' || item.role === 'member') && item.reviewingApplications && !item.needsInitialBooks) {
-      panel.append(button('Log reading', () => showReading(item, reload), 'primary-button'));
-      if (item.penaltyBirr === 0 || item.finalizedDaysFrom) panel.append(button('Switch a book', () => showSwitchBooks(item, reload), 'secondary-button'));
+      actions.append(button('Log reading', () => showReading(item, reload), 'primary-button'));
+      if (item.penaltyBirr === 0 || item.finalizedDaysFrom) actions.append(button('Switch a book', () => showSwitchBooks(item, reload), 'secondary-button'));
     } else if ((item.role === 'owner' || item.role === 'member') && (item.finalizedDaysFrom || (item.status === 'active' && !item.archivedOn)) && !item.needsInitialBooks) {
-      panel.append(button('Edit open reading dates', () => showReading(item, reload), 'secondary-button'));
+      actions.append(button('Edit open reading dates', () => showReading(item, reload), 'secondary-button'));
     }
     if (item.role === 'owner' || item.role === 'member') {
-      panel.append(button('Members & Reading', () => showMembers(item, reload), 'secondary-button'));
-      panel.append(button('Challenge balances', () => showChallengeBalance(item.id, reload), 'secondary-button'));
+      actions.append(button('Members & Reading', () => showMembers(item, reload), 'secondary-button'));
+      actions.append(button('Challenge balances', () => showChallengeBalance(item.id, reload), 'secondary-button'));
       if (item.finalizedDaysFrom) {
-        panel.append(button('Reading days', () => showReadingDays(item.id, reload), 'secondary-button'));
+        actions.append(button('Reading days', () => showReadingDays(item.id, reload), 'secondary-button'));
       }
     }
     if (item.role === 'owner') {
-      panel.append(button('Manage challenge', () => showManage(item.id, reload), 'secondary-button'));
+      actions.append(button('Manage challenge', () => showManage(item.id, reload), 'secondary-button'));
 
     }
     if (item.role === 'member' && item.canChangeParticipation) {
-      panel.append(button('Leave challenge', () => confirmParticipation(item.id, 'leave', reload), 'back-button'));
+      actions.append(button('Leave challenge', () => confirmParticipation(item.id, 'leave', reload), 'back-button'));
     }
   }
 

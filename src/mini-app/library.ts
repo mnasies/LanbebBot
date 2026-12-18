@@ -14,7 +14,7 @@ export function bookProgress(book: MiniAppLibraryBook): HTMLProgressElement {
 export function historyFilters(
   books: MiniAppLibraryBook[], history: MiniAppLibraryHistory, selected: HistorySelection,
   apply: (selection: HistorySelection) => void,
-): HTMLFormElement {
+): HTMLDetailsElement {
   const form = element('form', 'history-filters');
   function field<T extends HTMLInputElement | HTMLSelectElement>(label: string, input: T): T {
     const wrapper = element('label', 'form-field', label);
@@ -54,7 +54,10 @@ export function historyFilters(
     event.preventDefault();
     apply({ book: book.value, challenge: challenge.value, from: from.value, to: to.value });
   });
-  return form;
+  const filters = element('details', 'history-filter-panel');
+  const count = Object.values(selected).filter(Boolean).length;
+  filters.append(element('summary', undefined, count ? `Filters (${count} active)` : 'Filters'), form);
+  return filters;
 }
 
 export function historyEntries(entries: MiniAppLibraryHistory['entries'], open: (bookId: number) => void): HTMLElement {

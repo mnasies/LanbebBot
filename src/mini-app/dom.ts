@@ -10,6 +10,6 @@ export function element<K extends keyof HTMLElementTagNameMap>(
 export function button(label: string, click: () => void, className?: string): HTMLButtonElement {
   const node = element('button', className, label);
   node.type = 'button';
-  node.addEventListener('click', click);
+  node.addEventListener('click', () => click());
   return node;
 }
