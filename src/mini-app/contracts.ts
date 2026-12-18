@@ -33,6 +33,7 @@ export type MiniAppChallengeAction = 'pause' | 'resume' | 'end' | 'archive' | 'r
 export interface MiniAppChallengeDetails extends MiniAppChallengeSummary {
   applicationStatus?: 'declined';
   finalizedDaysFrom?: string;
+  canChangeParticipation?: boolean;
   description: string | null;
   ownerName: string | null;
   startDate: string;
@@ -62,6 +63,14 @@ export interface MiniAppJoinRequest {
   name: string;
   username: string | null;
   books: Array<{ bookTitle: string; bookAuthor: string | null; totalPages: number; pagesPerDay: number; startingPage?: number }>;
+}
+
+export interface MiniAppInvite {
+  id: number;
+  expiresAt: string | null;
+  maxUses: number | null;
+  useCount: number;
+  revokedAt: string | null;
 }
 
 export interface MiniAppReadingChallenges {
@@ -151,6 +160,7 @@ export interface MiniAppMemberProgress {
 
 export interface MiniAppMemberDetails {
   name: string;
+  canRemove?: boolean;
   dailyTarget: number;
   todayPagesLogged: number;
   books: Array<{

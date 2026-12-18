@@ -5,7 +5,7 @@ import type {
   MiniAppMemberDetails, MiniAppMemberProgress,
   MiniAppBalances, MiniAppChallengeBalance,
   MiniAppChallengeAction, MiniAppLibraryBook, MiniAppLibraryDetail, MiniAppPersonalEntry,
-  MiniAppLibraryHistory, MiniAppReadingDays,
+  MiniAppLibraryHistory, MiniAppReadingDays, MiniAppInvite,
 } from './contracts';
 import { booksForm, challengeDetailsForm, challengeForm, personalBookForm } from './challenge-forms.js';
 import { button, element } from './dom.js';
@@ -16,6 +16,7 @@ import { balanceSummary, challengeBalance } from './balances.js';
 import { bookProgress, historyEntries, historyFilters, type HistorySelection } from './library.js';
 import { readingDayCards, adjustmentForm } from './reading-days.js';
 import { noticeCards, reminderForm, type Inbox } from './notices.js';
+import { inviteCards, inviteForm } from './invites.js';
 
 const roles: Record<ChallengeRole, string> = {
   owner: 'Owner',
@@ -203,6 +204,9 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     const joining = item.role === 'visitor';
     void show('Choose books', () => request<{ books: MiniAppLibraryBook[] }>('/api/me/library'), ({ books }) => {
       const { form, values } = booksForm(books);
+      if (joining && item.finalizedDaysFrom) {
+        form.prepend(element('p', 'detail-state', 'If a reading day closes with zero pages, approved members will see a notice with your name and the date.'));
+      }
       showForm(joining ? 'Request to join' : 'Set up your books', back, form, joining ? 'Send join request' : 'Save books',
         () => post(`/api/challenges/${item.id}/${joining ? 'join-requests' : 'commitments'}`, {
           books: values(), inviteToken: invite,
@@ -212,29 +216,43 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     }, back);
   }
 
-  function inviteAction(id: number) {
-    const area = element('div', 'owner-action');
-    const result = element('div', 'form-feedback');
-    result.setAttribute('role', 'status');
-    const generate = button('Generate invite link', async () => {
-      generate.disabled = true;
-      result.textContent = 'Generating link…';
-      try {
-        const { inviteUrl } = await post<{ inviteUrl: string }>(`/api/challenges/${id}/invites`);
+  function showInvites(item: MiniAppChallengeDetails, back: () => void, newUrl?: string) {
+    const path = `/api/challenges/${item.id}/invites`;
+    const reload = () => showInvites(item, back);
+    void show('Invite links', () => request<{ invites: MiniAppInvite[] }>(path), ({ invites }) => {
+      if (newUrl) {
         const url = element('input');
         url.readOnly = true;
-        url.value = inviteUrl;
+        url.value = newUrl;
         url.setAttribute('aria-label', 'Telegram invite link');
         url.addEventListener('focus', () => url.select());
-        result.replaceChildren(url, button('Select link', () => { url.focus(); url.select(); }, 'secondary-button'));
-      } catch (error) {
-        result.textContent = requestMessages(error).join(' ');
-      } finally {
-        generate.disabled = false;
+        const label = element('label', 'form-field', 'New invite link');
+        label.append(url);
+        panel.append(label, button('Select link', () => { url.focus(); url.select(); }, 'secondary-button'));
       }
-    }, 'secondary-button');
-    area.append(generate, result);
-    return area;
+      if (item.acceptingApplications) panel.append(button('Generate invite link', () => {
+        const { form, values } = inviteForm();
+        showForm('Create invite link', reload, form, 'Create link', () => post<{ inviteUrl: string }>(path, values()),
+          ({ inviteUrl }) => showInvites(item, back, inviteUrl), reload);
+      }, 'primary-button'));
+      panel.append(inviteCards(invites, (id) => {
+        const form = element('form', 'challenge-form');
+        form.append(element('p', 'notice', 'Revoke this link for future applications. Existing requests will stay in the queue.'));
+        showForm('Revoke invite link', reload, form, 'Revoke link', () => post(`${path}/${id}/revoke`), reload, reload);
+      }));
+    }, back);
+  }
+
+  function confirmParticipation(
+    id: number, reason: 'withdraw' | 'leave' | 'remove', back: () => void, membershipId?: number,
+  ) {
+    const label = { withdraw: 'Withdraw application', leave: 'Leave challenge', remove: 'Remove member' }[reason];
+    const form = element('form', 'challenge-form');
+    form.append(element('p', 'notice', reason === 'withdraw'
+      ? 'The owner can no longer approve this application. You can apply again when enrollment is open.'
+      : 'Access ends immediately. Reading history and earlier balances are kept. Reading expectations end tomorrow in EAT.'));
+    showForm(label, back, form, label, () => post(`/api/challenges/${id}/participation`, { reason, membershipId }),
+      reason === 'remove' ? back : () => showMine(reason === 'leave' ? 'You left the challenge.' : 'Application withdrawn.'), back);
   }
 
   function showQueue(id: number, back: () => void, reviewing: boolean, notice?: string) {
@@ -309,7 +327,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
         }, 'secondary-button'));
       }
       panel.append(controls);
-      if (item.penaltyBirr > 0 && item.status === 'active' && !item.archivedOn) {
+      if (item.penaltyBirr > 0 && !item.finalizedDaysFrom && item.status === 'active' && !item.archivedOn) {
         panel.append(element('p', 'detail-state', 'Pause and end controls are available for penalty-free challenges.'));
       }
     }, back);
@@ -347,6 +365,7 @@ export function showChallenges(token: string, closeApp?: () => void): void {
 
     if (item.role === 'pending') {
       panel.append(element('p', 'notice', 'Your join request is waiting for the owner’s approval.'));
+      panel.append(button('Withdraw application', () => confirmParticipation(item.id, 'withdraw', reload), 'secondary-button'));
     }
     if (item.applicationStatus === 'declined') {
       panel.append(element('p', 'notice', 'Your last application was declined.'));
@@ -361,7 +380,9 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     }
     if ((item.role === 'owner' || item.role === 'member') && item.reviewingApplications && !item.needsInitialBooks) {
       panel.append(button('Log reading', () => showReading(item, reload), 'primary-button'));
-      if (item.penaltyBirr === 0) panel.append(button('Switch a book', () => showSwitchBooks(item, reload), 'secondary-button'));
+      if (item.penaltyBirr === 0 || item.finalizedDaysFrom) panel.append(button('Switch a book', () => showSwitchBooks(item, reload), 'secondary-button'));
+    } else if ((item.role === 'owner' || item.role === 'member') && item.finalizedDaysFrom && !item.needsInitialBooks) {
+      panel.append(button('Edit open reading dates', () => showReading(item, reload), 'secondary-button'));
     }
     if (item.role === 'owner' || item.role === 'member') {
       panel.append(button('Members & Reading', () => showMembers(item, reload), 'secondary-button'));
@@ -372,10 +393,13 @@ export function showChallenges(token: string, closeApp?: () => void): void {
     }
     if (item.role === 'owner') {
       panel.append(button('Manage challenge', () => showManage(item.id, reload), 'secondary-button'));
-      if (item.acceptingApplications) panel.append(inviteAction(item.id));
+      panel.append(button('Invite links', () => showInvites(item, reload), 'secondary-button'));
       panel.append(button(
         `Pending requests (${item.pendingCount})`, () => showQueue(item.id, reload, item.reviewingApplications), 'secondary-button',
       ));
+    }
+    if (item.role === 'member' && item.canChangeParticipation) {
+      panel.append(button('Leave challenge', () => confirmParticipation(item.id, 'leave', reload), 'back-button'));
     }
     if (closeApp) panel.append(button('Return to Telegram', closeApp, 'back-button'));
   }
@@ -669,6 +693,9 @@ export function showChallenges(token: string, closeApp?: () => void): void {
       panel.append(element('p', 'detail-state', item.name), memberList(result, active, (memberId, memberName) => {
         void show(memberName, () => request<MiniAppMemberDetails>(`${path}/${memberId}`), (details) => {
           panel.append(memberDetails(details, active));
+          if (item.role === 'owner' && item.canChangeParticipation && details.canRemove) {
+            panel.append(button('Remove member', () => confirmParticipation(item.id, 'remove', returnToMembers, memberId), 'back-button'));
+          }
         }, returnToMembers);
       }));
       if (pageIndex || result.hasNext) pagination(pageIndex, result.hasNext, (next) => showMembers(item, back, next));
