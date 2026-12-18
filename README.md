@@ -39,4 +39,4 @@ Set `LANBEB_TEST_D1=1` to include the local D1 integration tests.
 
 ## License
 
-The source is publicly visible. The repository does not currently include an open-source license.
+Lanbeb’s source code is available under the [MIT License](LICENSE).

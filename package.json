@@ -18,7 +18,7 @@
     "reading",
     "challenge"
   ],
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "dependencies": {
     "better-sqlite3": "^13.2.0",
