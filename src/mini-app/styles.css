@@ -322,7 +322,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 
 .library-sections {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.2rem;
   margin-top: 0.65rem;
   border-bottom: 1px solid var(--line);

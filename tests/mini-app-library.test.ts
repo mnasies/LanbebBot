@@ -177,3 +177,38 @@ testReadingDatabases('Library keeps personal progress private and credits only t
   assert.equal(rest.next, null);
   assert.equal(new Set([...page.entries, ...rest.entries].map((entry) => entry.bookId)).size, 22);
 });
+
+testReadingDatabases('Archived books restore and last-book deletion preserves challenge records', async (t,db)=>{
+  const {todayEAT,addDays}=await import('../src/core/date');
+  const date=todayEAT();
+  const owner=await createReader(db,901,'Owner');
+  const guest=await createReader(db,902,'Guest');
+  const catalog='/api/me/library';
+  const call=(path:string, body:object)=>api(db,owner,path,'POST',body);
+  const book=(await (await call(catalog,{title:'River',startingPage:0,totalPages:100})).json()).book;
+  const path=catalog+'/'+book.id;
+  const detail=async()=>await (await api(db,owner,path)).json();
+  const initial=await detail();
+  assert.equal((await api(db,guest,path,'POST',{action:'delete',revision:initial.revision})).status,404);
+  assert.equal((await api(db,owner,path+'/logs/'+date,'PUT',{pagesRead:2})).status,200);
+  assert.equal((await call(path,{action:'archive',revision:initial.revision})).status,200);
+  assert.equal((await (await api(db,owner,catalog)).json()).books.length,0);
+  assert.equal((await (await api(db,owner,catalog+'?archived=1')).json()).books[0].position,2);
+  assert.equal((await api(db,owner,path+'/logs/'+date,'PUT',{pagesRead:3})).status,404);
+  assert.equal((await call(path,{action:'restore',revision:initial.revision})).status,200);
+  const group=await (await call('/api/challenges',{name:'Club',startDate:date,penaltyBirr:0,visibility:'public',gracePeriodDays:0})).json();
+  const setup='/api/challenges/'+group.challengeId+'/commitments';
+  assert.equal((await call(setup,{books:[{libraryBookId:book.id,pagesPerDay:3}]})).status,201);
+  const linked=await detail();
+  assert.equal(linked.links[0].last,1);
+  assert.equal((await call(path,{action:'delete',revision:initial.revision})).status,400);
+  await db.run(`INSERT INTO reading_logs(membership_id,commitment_id,log_date,pages_read,created_at,updated_at)
+    SELECT membership_id,id,?,3,?,? FROM commitments WHERE library_book_id=?`,[date,date,date,book.id]);
+  assert.equal((await call(path,{action:'delete',revision:linked.revision})).status,200);
+  assert.equal((await api(db,owner,path)).status,404);
+  assert.equal(await db.get('SELECT 1 FROM personal_reading_logs'),null);
+  assert.ok(await db.get('SELECT 1 FROM reading_logs'));
+  assert.equal((await db.get('SELECT retired_on FROM commitments'))?.retired_on,addDays(date,1));
+  t.mock.timers.enable({apis:['Date'],now:new Date(addDays(date,1)+'T12:00:00Z')});
+  assert.equal((await call(setup,{books:[{bookTitle:'Next',totalPages:60,pagesPerDay:2}]})).status,201);
+});

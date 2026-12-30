@@ -119,6 +119,7 @@ export interface MiniAppTodayChallenge {
 }
 
 export interface MiniAppLibraryBook {
+  archived?: boolean;
   id: number;
   title: string;
   author: string | null;
@@ -127,6 +128,8 @@ export interface MiniAppLibraryBook {
 }
 
 export interface MiniAppLibraryDetail {
+  links: Array<{ name: string; pending: number; last: number }>;
+  revision: string;
   book: MiniAppLibraryBook;
   dates: [string, string, string];
   history: Array<MiniAppLogEntry & { date: string; challengeName: string | null }>;

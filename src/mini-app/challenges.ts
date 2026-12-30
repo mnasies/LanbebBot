@@ -484,10 +484,10 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     }, back);
   }
 
-  function librarySections(active: 'Reading' | 'Completed' | 'History') {
+  function librarySections(active: 'Reading' | 'Completed' | 'Archived' | 'History') {
     const sections = element('nav', 'library-sections');
     sections.setAttribute('aria-label', 'Library views');
-    for (const name of ['Reading', 'Completed', 'History'] as const) {
+    for (const name of ['Reading', 'Completed', 'Archived', 'History'] as const) {
       const tab = button(name, () => name === 'History' ? showHistory() : showLibrary(name));
       tab.setAttribute('aria-pressed', String(name === active));
       sections.append(tab);
@@ -551,16 +551,16 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
       (view) => panel.append(statsContent(view, selection, true, (next) => showChallengeStats(id, back, next),reader=>showReader(reader,()=>showChallengeStats(id,back,selection)))), back);
   }
 
-  function showLibrary(section: 'Reading' | 'Completed' = 'Reading', pageIndex = 0) {
+  function showLibrary(section: 'Reading' | 'Completed' | 'Archived' = 'Reading', pageIndex = 0) {
     select('library');
-    void show('Library', () => request<{ books: MiniAppLibraryBook[] }>('/api/me/library'), ({ books }) => {
+    void show('Library', () => request<{ books: MiniAppLibraryBook[] }>('/api/me/library' + (section === 'Archived' ? '?archived=1' : '')), ({ books }) => {
       const back = () => showLibrary(section, pageIndex);
       librarySections(section);
-      const items = books.filter((book) => (book.position >= book.totalPages) === (section === 'Completed'));
+      const items = section === 'Archived' ? books : books.filter((book) => (book.position >= book.totalPages) === (section === 'Completed'));
       const pageSize = 15;
       if (section === 'Reading') panel.append(button('Add a personal book', () => showAddBook(back), 'primary-button'));
       if (!items.length) {
-        panel.append(element('p', 'notice', section === 'Reading' ? 'Add a book to track your reading.' : 'Books you finish appear here.'));
+        panel.append(element('p', 'notice', section === 'Reading' ? 'Add a book to track your reading.' : section === 'Archived' ? 'Archived books appear here.' : 'Books you finish appear here.'));
         return;
       }
       const list = element('div', 'challenge-list');
@@ -623,15 +623,38 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
 
   function showLibraryBook(id: number, back: () => void) {
     const self = () => showLibraryBook(id, back);
-    void show('Book', () => request<MiniAppLibraryDetail>(`/api/me/library/${id}`), ({ book, history }, heading) => {
+    void show('Book', () => request<MiniAppLibraryDetail>(`/api/me/library/${id}`), ({ book, history, links, revision }, heading) => {
       heading.textContent = book.title;
       if (book.author) panel.append(element('p', 'detail-state', book.author));
       const summary = element('div', 'reading-summary edition-summary');
       const position = element('div', 'book-card-text');
       position.append(element('p', 'book-position', `Page ${book.position} of ${book.totalPages}`), bookProgress(book));
       summary.append(editionCover(book.title), position);
-      panel.append(summary, button('Log privately', () => showPersonalReading(book.id, self), 'primary-button'),
-        element('h3', undefined, 'Reading history'));
+      panel.append(summary);
+      if (!book.archived) panel.append(button('Log privately', () => showPersonalReading(book.id, self), 'primary-button'));
+      function confirm(action: 'archive' | 'restore' | 'delete') {
+        const form = element('form','challenge-form');
+        const label = { archive: 'Archive book', restore: 'Restore book', delete: 'Delete permanently' }[action];
+        form.append(element('h3',undefined,book.title), element('p','notice',{
+          archive: 'Hide this book from your shelf, profile and personal reminders. Your history stays and you can restore it anytime. Challenge targets still apply.',
+          restore: 'Return this book to your library with all its progress.',
+          delete: 'This permanently erases this book and its private logs and notes. Shared logs, balances and membership stay. Today’s challenge targets still apply until midnight EAT.'
+        }[action]));
+        if (action !== 'restore') for (const link of links) {
+          const consequence = action === 'archive' ? 'This link will stay active.'
+            : link.pending ? 'Your entire pending application will be withdrawn.'
+            : link.last ? 'From tomorrow, set up a new book in the challenge to continue reading.'
+            : 'Your other books will stay active tomorrow.';
+          form.append(element('p','notice', link.name + (link.last ? ' · Your only book. ' : ' · ') + consequence));
+        }
+        showForm(label,self,form,label,()=>post('/api/me/library/'+id,{action,revision}),
+          ()=>returnAfterSave(()=>showLibrary(action==='archive'?'Archived':action==='restore' && book.position>=book.totalPages?'Completed':'Reading'),
+            {archive:'Book archived.',restore:'Book restored.',delete:'Book deleted.'}[action]),back);
+      }
+      const controls = element('div','reader-actions');
+      controls.append(button(book.archived?'Restore book':'Archive book',()=>confirm(book.archived?'restore':'archive'),'secondary-button'),
+        button('Delete book',()=>confirm('delete'),'back-button danger'));
+      panel.append(controls,element('h3',undefined,'Reading history'));
       if (!history.length) panel.append(element('p', 'detail-state', 'No entries yet.'));
       for (const entry of history) {
         const row = element('article', 'reading-summary');

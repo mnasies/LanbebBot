@@ -47,7 +47,7 @@ export async function publicProfile(db: DbClient, viewer: number, reader: number
   if (!profile) return null;
   const books = await db.all<ReaderProfile['books'][number]>(
     `SELECT b.title,b.author,b.position,b.total_pages totalPages FROM library_book_progress b
-      LEFT JOIN reader_preferences p ON p.user_id=b.user_id WHERE b.user_id=? AND (
+      LEFT JOIN reader_preferences p ON p.user_id=b.user_id WHERE b.user_id=? AND b.archived=0 AND (
         b.user_id=? OR p.public_books=1 OR EXISTS (SELECT 1 FROM commitments k
         JOIN memberships subject ON subject.id=k.membership_id AND subject.user_id=b.user_id AND subject.status='approved'
         JOIN memberships viewer ON viewer.challenge_id=subject.challenge_id AND viewer.status='approved'

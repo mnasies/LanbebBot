@@ -57,7 +57,7 @@ export async function listReadingReminders(db: DbClient, userId: number, now = n
     ), personal_candidates AS (
       SELECT d.date, d.relative, MAX(b.id) AS bookId
       FROM days d JOIN library_book_progress b ON b.user_id = d.user_id
-      WHERE b.position < b.total_pages AND date(b.created_at, '+3 hours') <= d.date
+      WHERE b.archived=0 AND b.position < b.total_pages AND date(b.created_at, '+3 hours') <= d.date
         AND NOT EXISTS (SELECT 1 FROM eligible_group_books g WHERE g.date = d.date)
         AND NOT EXISTS (
           SELECT 1 FROM commitments k JOIN memberships m ON m.id = k.membership_id

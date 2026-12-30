@@ -2,6 +2,7 @@ import { isValidDateString, todayEAT } from '../date';
 import type { DbClient } from '../db';
 
 export interface LibraryBook {
+  archived: number;
   id: number;
   title: string;
   author: string | null;
@@ -18,16 +19,16 @@ export class LibraryError extends Error {
   }
 }
 
-export function listLibrary(db: DbClient, userId: number) {
+export function listLibrary(db: DbClient, userId: number, archived = false) {
   return db.all<LibraryBook>(
-    'SELECT * FROM library_book_progress WHERE user_id = ? ORDER BY created_at DESC, id DESC',
-    [userId],
+    'SELECT * FROM library_book_progress WHERE user_id = ? AND archived = ? ORDER BY created_at DESC, id DESC',
+    [userId, Number(archived)],
   );
 }
 
-export async function getLibraryBook(db: DbClient, userId: number, bookId: number) {
+export async function getLibraryBook(db: DbClient, userId: number, bookId: number, includeArchived = false) {
   const book = await db.get<LibraryBook>('SELECT * FROM library_book_progress WHERE id = ? AND user_id = ?', [bookId, userId]);
-  if (!book) throw new LibraryError('not_found', 'Book not found.');
+  if (!book || (book.archived && !includeArchived)) throw new LibraryError('not_found', 'Book not found.');
   return book;
 }
 
@@ -48,7 +49,7 @@ export async function addLibraryBook(db: DbClient, userId: number, input: {
 }
 
 export async function readBookHistory(db: DbClient, userId: number, bookId: number) {
-  const book = await getLibraryBook(db, userId, bookId);
+  const book = await getLibraryBook(db, userId, bookId, true);
   const history = await db.all<LibraryEntry & { date: string; challengeName: string | null }>(
     `SELECT l.log_date AS date, l.pages_read, l.note, NULL AS challengeName FROM personal_reading_logs l WHERE l.book_id = ?
     UNION ALL
@@ -157,7 +158,7 @@ export async function writePersonalEntry(
     `INSERT INTO personal_reading_logs(book_id, log_date, pages_read, note)
      SELECT b.id, ?, ?, ? FROM library_book_progress b
      LEFT JOIN personal_reading_logs prior ON prior.book_id = b.id AND prior.log_date = ?
-     WHERE b.id = ? AND b.user_id = ?
+     WHERE b.id = ? AND b.user_id = ? AND b.archived=0
        AND ? <= MAX(COALESCE(prior.pages_read, 0), b.total_pages - b.position + COALESCE(prior.pages_read, 0))
      ON CONFLICT(book_id, log_date) DO UPDATE SET
        pages_read = excluded.pages_read, note = CASE WHEN ? THEN personal_reading_logs.note ELSE excluded.note END
@@ -166,4 +167,35 @@ export async function writePersonalEntry(
   );
   if (!saved) throw new LibraryError('invalid_field', 'The entry exceeds the remaining pages. Check the edition length or correct an earlier log.');
   return { entry: saved, book: await getLibraryBook(db, userId, bookId) };
+}
+
+// Compare the same ordered snapshot inside the write so a new link or a change
+// to the last remaining book requires a fresh confirmation.
+const linkSnapshot = `SELECT json_group_array(json_object(
+    'id', k.id, 'name', c.name, 'pending', m.status='pending',
+    'last', NOT EXISTS (SELECT 1 FROM commitments other WHERE other.membership_id=m.id
+      AND other.library_book_id IS NOT k.library_book_id AND other.retired_on IS NULL)
+  ) ORDER BY k.id)
+  FROM commitments k JOIN memberships m ON m.id=k.membership_id
+  JOIN challenges c ON c.id=m.challenge_id
+  WHERE k.library_book_id=? AND m.user_id=? AND m.status IN ('approved','pending')
+    AND k.retired_on IS NULL AND c.status!='ended' AND c.archived_on IS NULL
+    AND (c.end_date IS NULL OR c.end_date>=?)`;
+
+export async function bookLinks(db: DbClient, userId: number, bookId: number) {
+  const row = await db.get<{revision:string}>(`SELECT (${linkSnapshot}) revision`, [bookId,userId,todayEAT()]);
+  const revision = row!.revision;
+  return { revision, links: JSON.parse(revision) };
+}
+
+export async function manageBook(db: DbClient, userId: number, bookId: number, action: unknown, revision: unknown) {
+  await getLibraryBook(db, userId, bookId, true);
+  if (typeof revision !== 'string' || (action !== 'delete' && action !== 'archive' && action !== 'restore')) {
+    throw new LibraryError('invalid_field','Review this book before changing it.');
+  }
+  const mutation = action === 'delete' ? 'DELETE FROM library_books'
+    : 'UPDATE library_books SET archived=' + Number(action === 'archive');
+  const result = await db.run(`${mutation} WHERE id=? AND user_id=? AND (${linkSnapshot})=?`,
+    [bookId,userId,bookId,userId,todayEAT(),revision]);
+  if (!result.changes) throw new LibraryError('invalid_field','Challenge links changed. Reopen the book and review them.');
 }

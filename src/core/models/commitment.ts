@@ -59,10 +59,10 @@ export async function insertInitialCommitments(
   if (items.length === 0) return null;
   const insert = insertCommitments(
     items,
-    `m.id = ? AND m.status = 'approved' AND NOT EXISTS (SELECT 1 FROM commitments WHERE membership_id = m.id)
+    `m.id = ? AND m.status = 'approved' AND NOT EXISTS (SELECT 1 FROM commitments WHERE membership_id = m.id AND (retired_on IS NULL OR retired_on > ?))
       AND EXISTS (SELECT 1 FROM challenges c WHERE c.id = m.challenge_id AND c.status = 'active'
         AND c.archived_on IS NULL AND (c.end_date IS NULL OR c.end_date >= ?))`,
-    [membershipId, todayEAT()]
+    [membershipId, todayEAT(), todayEAT()]
   );
   const rows = await db.all<{ id: number }>(insert.sql + ' RETURNING id', insert.params);
   return rows.length === items.length ? listByMembership(db, membershipId) : null;

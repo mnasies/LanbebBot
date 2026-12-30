@@ -2,14 +2,14 @@ import { addDays, isValidDateString, todayEAT } from '../core/date';
 import type { DbClient } from '../core/db';
 import { sanitizeText } from '../core/input';
 import {
-  addLibraryBook, LibraryError, listLibrary, listReadingHistoryChallenges, readBookHistory, readLibraryHistory,
+  bookLinks, manageBook, addLibraryBook, LibraryError, listLibrary, listReadingHistoryChallenges, readBookHistory, readLibraryHistory,
   readPersonalEntry, writePersonalEntry, type HistoryFilters, type LibraryBook,
 } from '../core/services/library';
 
 type LibraryRoute =
   | { kind: 'collection'; allow: 'GET, POST' }
   | { kind: 'history'; allow: 'GET' }
-  | { kind: 'book'; allow: 'GET'; bookId: number }
+  | { kind: 'book'; allow: 'GET, POST'; bookId: number }
   | { kind: 'entry'; allow: 'GET, PUT'; bookId: number; date: string };
 
 export function libraryRoute(path: string): LibraryRoute | null {
@@ -18,11 +18,12 @@ export function libraryRoute(path: string): LibraryRoute | null {
   const [, rawId, date] = /^\/api\/me\/library\/(\d+)(?:\/logs\/([^/]+))?$/.exec(path) ?? [];
   const bookId = Number(rawId);
   if (!Number.isSafeInteger(bookId) || bookId < 1) return null;
-  return date === undefined ? { kind: 'book', allow: 'GET', bookId } : { kind: 'entry', allow: 'GET, PUT', bookId, date };
+  return date === undefined ? { kind: 'book', allow: 'GET, POST', bookId } : { kind: 'entry', allow: 'GET, PUT', bookId, date };
 }
 
 export function libraryBook(book: LibraryBook) {
   return {
+    ...(book.archived ? { archived: true } : {}),
     id: book.id, title: book.title, author: book.author, totalPages: book.total_pages,
     position: Math.min(book.position, book.total_pages),
   };
@@ -41,7 +42,7 @@ export async function runLibrary(
       return { status: 200, data: { ...history, challenges, today: todayEAT() } };
     }
     if (route.kind === 'collection') {
-      if (method === 'GET') return { status: 200, data: { books: (await listLibrary(db, userId)).map(libraryBook) } };
+      if (method === 'GET') return { status: 200, data: { books: (await listLibrary(db, userId, params.get('archived') === '1')).map(libraryBook) } };
       const { title, author, totalPages, startingPage } = body ?? {};
       if (typeof title !== 'string' || (author != null && typeof author !== 'string')
         || typeof totalPages !== 'number' || typeof startingPage !== 'number') {
@@ -53,9 +54,14 @@ export async function runLibrary(
       return { status: 201, data: { book: libraryBook(book) } };
     }
     if (route.kind === 'book') {
+      if (method === 'POST') {
+        await manageBook(db,userId,route.bookId,body?.['action'],body?.['revision']);
+        return { status: 200, data: { status: 'saved' } };
+      }
+      const links = await bookLinks(db,userId,route.bookId);
       const { book, history } = await readBookHistory(db, userId, route.bookId);
       const today = todayEAT();
-      return { status: 200, data: { book: libraryBook(book), dates: [today, addDays(today, -1), addDays(today, -2)], history: history.map((entry) => ({
+      return { status: 200, data: { ...links, book: libraryBook(book), dates: [today, addDays(today, -1), addDays(today, -2)], history: history.map((entry) => ({
         date: entry.date, pagesRead: entry.pages_read, note: entry.note, challengeName: entry.challengeName,
       })) } };
     }

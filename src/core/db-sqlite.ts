@@ -127,6 +127,9 @@ export function initSqliteSchema(db: Database.Database): void {
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='group_reports'").get()) {
       db.exec(readFileSync(new URL("../../migrations/0009_group_reports.sql", import.meta.url), "utf8"));
     }
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='detach_library_book'").get()) {
+      db.exec(readFileSync(new URL('../../migrations/0010_book_management.sql', import.meta.url), 'utf8'));
+    }
   }).immediate();
 }
 

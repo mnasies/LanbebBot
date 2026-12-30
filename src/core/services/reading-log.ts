@@ -269,7 +269,7 @@ export async function setInitialCommitmentsForApprovedMember(
     return { ok: false, code: 'closed', reasons: ['Book setup is available while the challenge is active.'] };
   }
   const existing = await listCommitmentsByMembership(db, membership.id, true);
-  if (existing.length > 0) {
+  if (existing.some(book => !book.retired_on || book.retired_on > todayEAT())) {
     return { ok: false, code: 'already_set_up', reasons: ['Commitments are already set for this challenge.'] };
   }
 
@@ -279,7 +279,8 @@ export async function setInitialCommitmentsForApprovedMember(
     return { ok: false, code: 'invalid_commitment', reasons: validation.reasons };
   }
 
-  const created = await insertInitialCommitments(db, membership.id, items);
+  const created = await insertInitialCommitments(db, membership.id, existing.length
+    ? items.map(item => ({ ...item, effectiveOn: todayEAT() })) : items);
   if (!created) return { ok: false, code: 'already_set_up', reasons: ['Books are already set up or the membership changed.'] };
   return { ok: true, commitments: created };
 }
