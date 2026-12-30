@@ -5,7 +5,7 @@ import { sanitizeText } from '../core/input';
 import { getById as getChallengeById } from '../core/models/challenge';
 import { listByMembership, type CommitmentInput } from '../core/models/commitment';
 import { listByChallenge } from '../core/models/membership';
-import { findById as findUserById } from '../core/models/user';
+import { findById as findUserById, formatUserLabel } from '../core/models/user';
 import { createChallenge, createInviteLink, minimumRules } from '../core/services/challenge';
 import { canEnroll, changeChallengeActivity, ChallengeManagementError, updateChallengeDetails, type ChallengeAction } from '../core/services/challenge-management';
 import { JoinReviewError, reviewJoinRequest, submitJoinRequest } from '../core/services/commitment';
@@ -183,8 +183,7 @@ export async function runChallengeAction(
       return {
         id: membership.id,
         readerId: membership.user_id,
-        name: applicant ? [applicant.first_name, applicant.last_name].filter(Boolean).join(' ') : 'Unknown reader',
-        username: applicant?.username ?? null,
+        name: applicant ? formatUserLabel(applicant) : 'Unknown reader',
         books: commitments.map((book) => ({
           bookTitle: book.book_title, bookAuthor: book.book_author,
           totalPages: book.total_pages, pagesPerDay: book.pages_per_day,

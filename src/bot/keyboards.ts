@@ -1,4 +1,5 @@
 // Inline keyboard builders for bot menus.
+import { formatUserLabel } from '../core/models/user';
 import { InlineKeyboard } from 'grammy';
 import type { ChallengeMembershipItem, MemberProgressSummary } from '../core/services/reading-log';
 import type { Challenge, Commitment } from '../core/types';
@@ -272,7 +273,7 @@ export function challengeMembersKeyboard(
 ): InlineKeyboard {
   const kb = new InlineKeyboard();
   for (const m of members) {
-    const label = m.user.username ? `${m.user.first_name} (@${m.user.username})` : m.user.first_name;
+    const label = formatUserLabel(m.user);
     kb.text(
       `👤 ${label} — Today ${m.todayPagesLogged}/${m.dailyTarget}p`,
       `member_reading:${challengeId}:${m.membership.id}`

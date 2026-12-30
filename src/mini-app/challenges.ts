@@ -286,7 +286,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
       if (!reviewing && requests.length) panel.append(element('p', 'notice', 'Requests can be reviewed while the challenge is active.'));
       for (const item of requests) {
         const card = element('section', 'request-card');
-        card.append(button(item.name + (item.username ? ` (@${item.username})` : ''),()=>showReader(item.readerId,()=>showQueue(id,back,reviewing)),'history-book-link'));
+        card.append(button(item.name,()=>showReader(item.readerId,()=>showQueue(id,back,reviewing)),'history-book-link'));
         const books = element('ul', 'rules');
         for (const book of item.books) {
           books.append(element('li', undefined,
@@ -540,7 +540,6 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     const identity = element('div', 'profile-identity');
     const name = account.settings?.displayName || [account.firstName, account.lastName].filter(Boolean).join(' ');
     identity.append(button(name,()=>showReader(account.id,showProfile),'history-book-link'));
-    if (account.username) identity.append(button(`@${account.username}`,()=>showReader(account.id,showProfile),'history-book-link'));
     const overview = element('div', 'profile-overview');
     overview.append(identity, button('My balances', showBalances, 'secondary-button'));
     panel.querySelector('.page-heading')!.append(overview);

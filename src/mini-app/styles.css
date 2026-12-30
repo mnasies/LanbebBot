@@ -668,8 +668,8 @@ body {
   background: linear-gradient(165deg, color-mix(in srgb,var(--tint) 55%,var(--paper)),var(--paper) 23rem);
 }
 .app-header { border:0; flex-wrap:wrap; gap:.5rem; padding-block:1rem .8rem }
-#profile, #settings, .daily-goal, .status-pill, .notice-count { border-radius:2rem }
-#profile, #settings { background:var(--sheet); border-color:var(--edge) }
+.daily-goal, .status-pill, .notice-count { border-radius:2rem }
+#profile, #settings { border-radius:.55rem; background:var(--sheet); border-color:var(--edge) }
 #profile-initial { background:var(--cta); border-radius:50% }
 .challenge-tabs, .library-sections {
   padding:.25rem;

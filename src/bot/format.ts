@@ -1,4 +1,6 @@
 // Message text formatters for bot responses.
+import { formatUserLabel } from '../core/models/user';
+export { formatUserLabel };
 import type { CommitmentInput } from '../core/models/commitment';
 import type { ChallengeDetails } from '../core/services/challenge';
 import { summarizeBalances } from '../core/services/balance';
@@ -27,12 +29,6 @@ export function escapeMarkdown(text: string): string {
 
 export function formatBirr(amount: number): string {
   return `${amount} ETB`;
-}
-
-export function formatUserLabel(user: User | null): string {
-  if (!user) return 'Unknown';
-  const name = user.display_name || (user.last_name ? `${user.first_name} ${user.last_name}` : user.first_name);
-  return user.username ? `${name} (@${user.username})` : name;
 }
 
 export function welcomeText(name: string): string {
@@ -102,7 +98,7 @@ export function formatChallengeSummary(details: ChallengeDetails): string {
   const { challenge, rules, owner, memberCount } = details;
   const visibilityLabel = challenge.visibility === 'public' ? '🌐 Public' : '🔒 Private';
   const ownerName = owner
-    ? escapeMarkdown(owner.username ? `@${owner.username}` : owner.first_name)
+    ? escapeMarkdown(formatUserLabel(owner))
     : 'Unknown';
 
   const lines = [

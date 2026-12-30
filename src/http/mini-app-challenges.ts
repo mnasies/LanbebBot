@@ -1,3 +1,4 @@
+import { formatUserLabel } from '../core/models/user';
 import type { DbClient } from '../core/db';
 import { listByMembership } from '../core/models/commitment';
 import { findByChallengeAndUser, listByChallenge } from '../core/models/membership';
@@ -81,7 +82,7 @@ async function toDetails(
     ...(membership?.status === 'rejected' ? { applicationStatus: 'declined' as const } : {}),
     description: challenge.description,
     ownerReaderId: challenge.owner_id,
-    ownerName: owner ? (owner.username ? `@${owner.username}` : owner.first_name) : null,
+    ownerName: owner ? formatUserLabel(owner) : null,
     startDate: challenge.start_date,
     endDate: challenge.end_date,
     acceptingApplications: canEnroll(challenge),

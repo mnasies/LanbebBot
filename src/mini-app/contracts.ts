@@ -96,7 +96,6 @@ export interface MiniAppJoinRequest {
   readerId:number;
   id: number;
   name: string;
-  username: string | null;
   books: Array<{ bookTitle: string; bookAuthor: string | null; totalPages: number; pagesPerDay: number; startingPage?: number }>;
 }
 

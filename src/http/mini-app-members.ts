@@ -1,4 +1,4 @@
-import { formatUserLabel } from '../bot/format';
+import { formatUserLabel } from '../core/models/user';
 import type { DbClient } from '../core/db';
 import { findByChallengeAndUser } from '../core/models/membership';
 import { getMemberReadingDetails, listChallengeMembersProgress, type BookProgress } from '../core/services/reading-log';

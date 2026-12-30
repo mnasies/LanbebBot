@@ -9,7 +9,7 @@ import {
   findById as findMembershipById,
   listByChallenge,
 } from '../models/membership';
-import { findById as findUserById } from '../models/user';
+import { findById as findUserById, formatUserLabel } from '../models/user';
 import { getReadingDayPolicy, lastClosedReadingDate, listFinalizedReadingDays, type FinalizedReadingDay } from './reading-days';
 import type {
   Challenge,
@@ -18,11 +18,6 @@ import type {
   User,
   UserChallengeBalances,
 } from '../types';
-
-function formatUserDisplayName(user: User): string {
-  const base = user.last_name ? `${user.first_name} ${user.last_name}` : user.first_name;
-  return user.username ? `${base} (@${user.username})` : base;
-}
 
 /**
  * Returns YYYY-MM-DD dates in the evaluable window where the member logged
@@ -189,7 +184,7 @@ export async function getBalances(
 
     memberBalances.push({
       otherMemberId: otherUser.id,
-      otherMemberName: formatUserDisplayName(otherUser),
+      otherMemberName: formatUserLabel(otherUser),
       owedToOther,
       owedFromOther,
       net,

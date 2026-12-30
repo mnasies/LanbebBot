@@ -2,6 +2,11 @@
 import type { DbClient } from '../db';
 import type { User } from '../types';
 
+export function formatUserLabel(user: User | null): string {
+  if (!user) return 'Unknown';
+  return user.display_name || [user.first_name, user.last_name].filter(Boolean).join(' ');
+}
+
 export async function findByTelegramId(
   db: DbClient,
   telegramId: number

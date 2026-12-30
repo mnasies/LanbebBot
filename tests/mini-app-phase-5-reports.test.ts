@@ -12,6 +12,9 @@ testReadingDatabases('Phase 5 matches chat progress and ETB balances at the EAT 
     ['Owner', 'Less reading', 'More reading', 'Pending', 'Unrelated'].map((name, index) => createReader(db, 810 + index, name))
   );
   assert.ok(owner && slow && fast && pending && unrelated);
+  await db.run("UPDATE users SET username='reader_handle' WHERE id=?", [slow.id]);
+  const profile = await (await readingApi(db,owner,'/api/readers/'+slow.id)).json();
+  assert.equal(profile.username,'reader_handle');
   const challenge = await createChallenge(db, {
     ownerId: owner.id, name: 'Active reading group', penaltyBirr: 20, startDate: '2026-02-13',
   });
