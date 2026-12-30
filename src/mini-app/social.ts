@@ -2,7 +2,8 @@ import { element, button } from './dom.js';
 import { editionCover } from './book-art.js';
 import type { ReaderProfile } from './contracts';
 
-export function socialProfile(reader: ReaderProfile, id: number, open: (id:number)=>void, edit?: ()=>void) {
+export function socialProfile(reader: ReaderProfile, id: number, open: (id:number)=>void, tools?: {edit:()=>void; stats:()=>void; balances:()=>void}) {
+  const today = reader.today;
   const view = element('section','social');
   const cover = element('div','reader-cover');
   cover.dataset['cover'] = reader.cover;
@@ -16,11 +17,29 @@ export function socialProfile(reader: ReaderProfile, id: number, open: (id:numbe
     avatar.append(photo);
   }
   cover.append(avatar);
+  if (tools) {
+    const shortcuts = element('div','reader-shortcuts');
+    function shortcut(label:string, path:string, action:()=>void) {
+      const control = button('',action);
+      control.title = label;
+      control.setAttribute('aria-label',label);
+      const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
+      icon.setAttribute('viewBox','0 0 24 24');
+      const stroke = document.createElementNS(icon.namespaceURI,'path');
+      stroke.setAttribute('d',path);
+      icon.append(stroke);
+      control.append(icon);
+      shortcuts.append(control);
+    }
+    shortcut('Statistics','M4 20V12 M12 20V4 M20 20V8',tools.stats);
+    shortcut('My balances','M20 8V5H5a2 2 0 0 0 0 4h16v11H5a2 2 0 0 1-2-2V7 M21 13h-6v3h6',tools.balances);
+    cover.append(shortcuts);
+  }
   view.append(cover,element('h2',undefined,reader.name));
   if (reader.username) view.append(element('span','detail-state','@'+reader.username));
   if (reader.bio) view.append(element('p','description',reader.bio));
   const actions = element('div','reader-actions');
-  if (edit) actions.append(button('Edit profile',edit,'secondary-button'));
+  if (tools) actions.append(button('Edit profile',tools.edit,'secondary-button'));
   view.append(actions);
   if (reader.botUsername) {
     const url = 'https://t.me/'+reader.botUsername+'?startapp=profile_'+id;
@@ -69,11 +88,10 @@ export function socialProfile(reader: ReaderProfile, id: number, open: (id:numbe
   view.append(element('h3',undefined,'Achievements'));
   if (!reader.badges.length) view.append(element('p','detail-state','The first badge starts with one page.'));
   for (const badge of reader.badges) view.append(element('span','reader-badge',badge));
-  if (reader.days.length) {
+  {
     view.append(element('h3',undefined,'Reading activity · 12 weeks'));
     const grid = element('div','reader-grid');
     const caption = element('p','detail-state','Tap a day to see pages read');
-    const today = new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Addis_Ababa'});
     for (let i=83;i>=0;i--) {
       const date = new Date(Date.parse(today)-86400000*i).toISOString().slice(0,10);
       const pages = reader.days.find(d=>d.date===date)?.pages ?? 0;
@@ -92,8 +110,31 @@ export function socialProfile(reader: ReaderProfile, id: number, open: (id:numbe
   shelf('Bookshelf · Finished',true);
   for (const done of [0,1]) {
     const groups = reader.challenges.filter(c=>c.done===done);
-    if (groups.length) view.append(element('h3',undefined,done?'Completed challenges':'Active challenges'));
-    for (const c of groups) view.append(button(c.name,()=>open(c.id),'history-book-link'));
+    if (!groups.length) continue;
+    const heading = element('h3','club-heading',done?'Completed challenges':'Active challenges');
+    heading.append(element('span','reader-badge',String(groups.length)));
+    const list = element('div','challenge-list');
+    for (const c of groups) {
+      const card = button('',()=>open(c.id),'challenge-card reader-club');
+      card.dataset['done'] = String(done);
+      const mark = element('span','club-mark',done?'✓':Array.from(c.name)[0]?.toUpperCase());
+      mark.setAttribute('aria-hidden','true');
+      const info = element('span','club-info');
+      const label = c.status==='paused' ? 'Paused' : c.startDate>today ? 'Upcoming' : '';
+      info.append(element('strong',undefined,c.name),
+        element('span','challenge-meta',[!done && label,c.pages.toLocaleString()+' pages',
+          c.readingDays+' reading '+(c.readingDays===1?'day':'days')].filter(Boolean).join(' · ')));
+      if (!done && c.endDate && c.startDate<=c.endDate) {
+        const progress = element('progress');
+        progress.max = 1+(Date.parse(c.endDate)-Date.parse(c.startDate))/86400000;
+        progress.value = Math.max(0,1+(Date.parse(today)-Date.parse(c.startDate))/86400000);
+        progress.setAttribute('aria-label','Challenge days elapsed');
+        info.append(progress);
+      }
+      card.append(mark,info);
+      list.append(card);
+    }
+    view.append(heading,list);
   }
   view.append(element('p','detail-state','Member since '+reader.joined));
   return view;

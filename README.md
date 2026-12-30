@@ -44,14 +44,14 @@ Lanbeb’s source code is available under the [MIT License](LICENSE).
 ### Reader profiles and Telegram group reports
 
 Build the Mini App with `node --import tsx scripts/build-mini-app.ts`. Apply migrations through
-`0009_group_reports.sql` before deploying the Worker. The local SQLite entrypoint migrates automatically.
+`0010_book_management.sql` before deploying the Worker. The local SQLite entrypoint migrates automatically.
 Configure the bot's Main Mini App in BotFather with the HTTPS Mini App URL for direct
 `startapp` profile, challenge and logging links. Enable group joining for the bot.
 Keep the existing five-minute Worker cron and allow message and my_chat_member updates.
 Polling also checks reports when the Mini App URL is configured.
 
-Open **Profile → Edit profile** to set a cover, bio, book visibility, calendar visibility and
-profile privacy. Share links use the permanent Lanbeb reader ID. A private profile only opens
+Open **Profile → Edit profile** to set a cover, bio, book visibility and
+profile privacy. All profile visitors see achievements and daily page totals. Share links use the permanent Lanbeb reader ID. A private profile only opens
 for its owner. Shared challenge records remain available to authorized members.
 
 Open **Manage challenge → Telegram group reports** as the challenge owner. Generate a
@@ -70,3 +70,13 @@ one group. Each challenge has one destination. Changing groups pauses reports un
 
 For a staging check, connect a test group, preview each mode, verify the name and logging
 links in Telegram, then verify a scheduled delivery and pause the schedule.
+
+### Managing library books
+
+Archive hides a book from the shelf, public profile and personal reminders. Restore it from
+**Library → Archived**. Challenge commitments continue while archived.
+
+Deletion removes the library copy and private entries permanently. Review linked challenges
+before confirming. Pending applications containing the book are withdrawn. Approved members
+keep shared logs and balances, with the book's targets ending after the current EAT day.
+If it was the last book, use **Set up your books** in the challenge the next day.

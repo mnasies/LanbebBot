@@ -24,9 +24,9 @@ export function settingsForm(settings: ReaderSettings, telegramName: string) {
   bio.maxLength = 240;
   bio.value = settings.bio;
   field('Public bio', bio);
-  const privacy = choice('Reader profile', [['public','Everyone on Lanbeb'],['private','Only me']], settings.privateProfile?'private':'public');
+  const privacy = choice('Profile visibility', [['public','Everyone on Lanbeb'],['private','Only me']], settings.privateProfile?'private':'public');
   const cover = choice('Cover', [['berry','Berry'],['forest','Forest'],['ocean','Ocean']],settings.cover);
-  const activity = choice('Reading calendar', [['private','Only me'],['public','Profile visitors']],settings.publicActivity?'public':'private');
+  form.append(element('p','detail-state','Profile visitors can see your daily page totals and achievements. Your notes stay private.'));
   const visibility = choice('Who can see your books?', [
     ['private', 'Shared challenge members only'], ['public', 'Everyone on Lanbeb'],
   ], settings.publicBooks ? 'public' : 'private');
@@ -47,7 +47,7 @@ export function settingsForm(settings: ReaderSettings, telegramName: string) {
   const reminder = choice('Daily Telegram reminder', hours, String(settings.reminderHour ?? 'off'));
   form.append(element('p', 'detail-state', 'Reminders use your local time. Shared reading dates and challenge deadlines use East Africa Time.'));
   return { form, values: () => ({
-    privateProfile: privacy.value==='private', publicActivity: activity.value==='public', cover:cover.value,
+    privateProfile: privacy.value==='private', cover:cover.value,
     displayName: name.value, bio: bio.value, publicBooks: visibility.value === 'public',
     theme: theme.value, timezone: zone.value.trim(), reminderHour: reminder.value === 'off' ? null : Number(reminder.value),
   }) };

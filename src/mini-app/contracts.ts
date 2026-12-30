@@ -4,7 +4,6 @@ export interface ReaderSettings {
   timezone: string;
   theme: 'auto' | 'light' | 'dark';
   privateProfile: boolean;
-  publicActivity: boolean;
   cover: string;
   publicBooks: boolean;
   reminderHour: number | null;
@@ -19,7 +18,11 @@ export interface ReaderProfile {
   streak: number;
   badges: string[];
   days: Array<{date:string; pages:number}>;
-  challenges: Array<{id:number; name:string; done:number}>;
+  today: string;
+  challenges: Array<{
+    id: number; name: string; done: number; status: string;
+    startDate: string; endDate: string | null; pages: number; readingDays: number;
+  }>;
   botUsername?: string;
   name: string;
   bio: string;

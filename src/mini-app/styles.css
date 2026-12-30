@@ -653,3 +653,117 @@ button:disabled { opacity: 0.55; cursor: default; }
 .report-preview { white-space:pre-wrap; overflow-wrap:anywhere; padding:1rem; background:var(--tint); border-radius:12px; font:inherit; line-height:1.6 }
 .challenge-form code { overflow-wrap:anywhere; user-select:all }
 .challenge-form input[type=checkbox] { width:1.4rem; height:1.4rem; accent-color:var(--accent) }
+
+/* Shared cover, paper and control treatments */
+:root {
+  --binding: repeating-linear-gradient(125deg, transparent 0 16px, #fff1 16px 18px),
+    linear-gradient(125deg, #421a40, #802b55 65%, #a33e55);
+  --edge: color-mix(in srgb, var(--line) 48%, var(--surface));
+  --sheet: linear-gradient(115deg, var(--surface) 40%, color-mix(in srgb, var(--tint) 34%, var(--surface)));
+  --lift: 0 4px 14px #301d380a;
+  --cta: linear-gradient(115deg, var(--button), color-mix(in srgb, var(--button) 48%, var(--accent)));
+}
+body {
+  min-height: 100vh;
+  background: linear-gradient(165deg, color-mix(in srgb,var(--tint) 55%,var(--paper)),var(--paper) 23rem);
+}
+.app-header { border:0; flex-wrap:wrap; gap:.5rem; padding-block:1rem .8rem }
+#profile, #settings, .daily-goal, .status-pill, .notice-count { border-radius:2rem }
+#profile, #settings { background:var(--sheet); border-color:var(--edge) }
+#profile-initial { background:var(--cta); border-radius:50% }
+.challenge-tabs, .library-sections {
+  padding:.25rem;
+  background:color-mix(in srgb,var(--surface) 75%,var(--tint));
+  border:1px solid var(--edge);
+  border-radius:1.1rem;
+  box-shadow:var(--lift);
+}
+.challenge-tabs button, .library-sections button { border-radius:.85rem; min-height:2.5rem }
+.library-sections button { font-size:clamp(.73rem,3.25vw,.88rem); padding:.2rem; min-width:0 }
+.challenge-tabs button[aria-pressed="true"], .library-sections button[aria-pressed="true"] {
+  background:var(--cta); color:var(--on-button); box-shadow:0 2px 6px #36173722;
+}
+.challenge-list, .action-list { gap:.6rem }
+.challenge-list > .challenge-card + .challenge-card, #challenge-panel > .challenge-card + .challenge-card {
+  border-top:1px solid var(--edge);
+}
+#challenge-panel > .challenge-card + .challenge-card { margin-top:.55rem }
+.challenge-card, .request-card, .reading-summary, .log-confirmation, .start-reading,
+.challenge-facts > div, .stats-section, .stats-metric, .history-filters,
+.challenge-form:not(.quick-log) fieldset, .reader-totals, .reader-book, .challenge-rules {
+  background:var(--sheet);
+  border:1px solid var(--edge);
+  border-radius:1rem;
+  box-shadow:var(--lift);
+  min-width:0;
+}
+.challenge-card, .reader-book, .reading-summary { padding:.9rem; column-gap:.8rem }
+.challenge-rules { padding-inline:.85rem }
+.today-challenge > h3, .profile-overview { border-bottom:none }
+.reader-cover, .today-heading, .stats-total {
+  background:var(--binding);
+  border:0;
+  border-radius:1.25rem;
+  box-shadow:0 6px 16px #39133516;
+}
+.reader-cover[data-cover=forest] { background:linear-gradient(125deg,#133f40,#39806b) }
+.reader-cover[data-cover=ocean] { background:linear-gradient(125deg,#273159,#387da4) }
+.page-heading:not(.today-heading) > h2:not(:empty) {
+  background:var(--binding);
+  color:var(--mast-text);
+  border-radius:1.1rem;
+  padding:1.1rem;
+  font-size:clamp(1.65rem,6vw,2.1rem);
+}
+.primary-button, .secondary-button, .action-list button, .pagination button, #saved-notice,
+.form-field :is(input,textarea,select), .owner-action input, .form-feedback input { border-radius:.85rem }
+.primary-button, .action-list .primary-button { background:var(--cta); color:var(--on-button); border:0 }
+.secondary-button, .action-list .secondary-button { background:var(--sheet); border:1px solid var(--edge) }
+.primary-button, .secondary-button { min-height:2.6rem; padding:.6rem .9rem }
+.action-list button { padding:.7rem .9rem }
+.danger { color:color-mix(in srgb,var(--accent) 65%,red); font-weight:600 }
+.edition-cover { border-radius:4px 10px 10px 4px }
+progress, .weekday-track, .weekday-track span { border-radius:1rem; overflow:hidden }
+.stats-cell { border-radius:4px }
+.reader-shortcuts { position:absolute; right:.55rem; top:.55rem; display:flex; gap:.4rem }
+.reader-shortcuts button {
+  width:2.6rem; height:2.6rem; border-radius:50%; display:grid; place-items:center;
+  border:1px solid #ffffff59; color:white; background:#210b2566;
+}
+.reader-shortcuts svg { width:1.2rem; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.social h2 { font:bold 1.75rem/1.2 var(--serif) }
+.social .reader-actions { gap:.4rem }
+.social .reader-actions > * { padding:.6rem .7rem; display:inline-flex; align-items:center; justify-content:center }
+.reader-grid { max-width:26rem; margin:auto }
+.reader-grid button { min-width:0 }
+.reader-book > div { min-width:0 }
+.club-heading { display:flex; gap:.45rem; align-items:center }
+.club-heading .reader-badge { padding:.18rem .55rem; font:600 .8rem system-ui; color:var(--accent) }
+.reader-club { grid-template-columns:auto minmax(0,1fr) auto }
+.reader-club::after { grid-row:1 }
+.club-mark {
+  display:grid; place-items:center; width:2.8rem; height:2.8rem; border-radius:.9rem;
+  color:var(--mast-text); background:var(--binding); font:bold 1.3rem var(--serif);
+}
+.reader-club[data-done="1"] .club-mark { background:linear-gradient(135deg,#194349,#337761); color:#efffb3 }
+.club-info { display:grid; gap:.2rem; min-width:0 }
+.club-info progress { width:100%; height:.4rem; accent-color:var(--accent); margin-top:.3rem }
+@media (min-width:40rem) {
+  .social .challenge-list { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media (max-width:23rem) {
+  .app-header h1 { font-size:1.6rem }
+  .account-actions { gap:.2rem }
+  .challenge-tabs button { font-size:.77rem; gap:.25rem }
+  .social .reader-actions > * { font-size:.78rem; padding:.5rem }
+}
+.reader-book progress, .reader-club progress {
+  display:block; appearance:none; border:none; margin-top:.4rem; background:var(--tint);
+}
+:is(.reader-book,.reader-club) progress::-webkit-progress-bar { background:var(--tint) }
+:is(.reader-book,.reader-club) progress::-webkit-progress-value { background:var(--cta); border-radius:1rem }
+:is(.reader-book,.reader-club) progress::-moz-progress-bar { background:var(--cta); border-radius:1rem }
+.book-impact { padding:.9rem; border-radius:1rem; background:var(--tint); border:1px solid var(--edge) }
+.book-impact strong { color:var(--accent) }
+.book-impact p { margin-top:.3rem; font-size:.9rem }
+.delete-book .primary-button { background:linear-gradient(115deg,#86203d,#a83342); color:#fff }

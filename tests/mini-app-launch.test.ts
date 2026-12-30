@@ -1,3 +1,4 @@
+import { todayEAT } from '../src/core/date';
 import assert from 'node:assert/strict';
 import type { Api } from 'grammy';
 import { deliverReadingReminders } from '../src/bot/reading-reminders';
@@ -88,7 +89,7 @@ testReadingDatabases('Telegram reminders follow local time, deliver once and log
   assert.equal(messages.length, 1);
 });
 
-testReadingDatabases('Profile privacy survives legacy settings saves and hides personal activity', async (_t, db) => {
+testReadingDatabases('Profile privacy survives legacy saves and public profiles share activity without notes', async (_t, db) => {
   const reader = await createReader(db, 301, 'Reader');
   const guest = await createReader(db, 302, 'Guest');
   const path = '/api/readers/' + reader.id;
@@ -99,8 +100,12 @@ testReadingDatabases('Profile privacy survives legacy settings saves and hides p
   assert.equal((await readingApi(db,reader,path)).status,200);
   assert.equal((await save({cover:'unknown'})).status,400);
   await save({privateProfile:false,cover:'forest'});
+  const book = await addLibraryBook(db,reader.id,{title:'Private title',author:null,totalPages:70,startingPage:0});
+  await db.run('INSERT INTO personal_reading_logs(book_id,log_date,pages_read,note) VALUES (?,?,9,?)',[book.id,todayEAT(),'Secret note']);
   const data = await (await readingApi(db,guest,path)).json() as Record<string,unknown>;
   assert.equal(data.cover,'forest');
-  assert.deepEqual(data.days,[]);
+  assert.deepEqual(data.days,[{date:todayEAT(),pages:9}]);
+  assert.deepEqual(data.badges,['🌱 First Step']);
+  assert.doesNotMatch(JSON.stringify(data),/Private title|Secret note/);
   assert.equal(data.telegram_id,undefined);
 });

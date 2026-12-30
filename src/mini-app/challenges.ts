@@ -504,14 +504,14 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
       }), (saved) => {
         account.settings = saved;
         applySettings(saved);
-        returnAfterSave(showProfile, 'Settings saved.');
+        returnAfterSave(()=>showReader(account.id,showToday), 'Settings saved.');
       }, showSettings);
     });
   }
 
   function showReader(id: number, back: () => void) {
     select(id===account.id ? 'profile' : undefined);
-    void show('Reader profile', async () => {
+    void show('', async () => {
       try { return await request<ReaderProfile>(`/api/readers/${id}`); }
       catch (error) {
         if (error instanceof RequestError && error.code==='not_found') return null;
@@ -522,9 +522,9 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
         panel.append(element('p','notice','This profile is private or unavailable.'));
         return;
       }
-      heading.textContent = 'Reader profile';
-      if (id===account.id) panel.append(button('Reading stats & balances',showProfile,'history-book-link'));
-      panel.append(socialProfile(reader,id,group=>openChallenge(group,()=>showReader(id,back)),id===account.id?showSettings:undefined));
+      heading.remove();
+      const tools = id===account.id ? { edit:showSettings, stats:showProfile, balances:showBalances } : undefined;
+      panel.append(socialProfile(reader,id,group=>openChallenge(group,()=>showReader(id,back)),tools));
     }, back);
   }
 
@@ -634,18 +634,22 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
       if (!book.archived) panel.append(button('Log privately', () => showPersonalReading(book.id, self), 'primary-button'));
       function confirm(action: 'archive' | 'restore' | 'delete') {
         const form = element('form','challenge-form');
+        if (action === 'delete') form.classList.add('delete-book');
         const label = { archive: 'Archive book', restore: 'Restore book', delete: 'Delete permanently' }[action];
         form.append(element('h3',undefined,book.title), element('p','notice',{
           archive: 'Hide this book from your shelf, profile and personal reminders. Your history stays and you can restore it anytime. Challenge targets still apply.',
           restore: 'Return this book to your library with all its progress.',
-          delete: 'This permanently erases this book and its private logs and notes. Shared logs, balances and membership stay. Today’s challenge targets still apply until midnight EAT.'
+          delete: 'This permanently erases this book and its private logs and notes. Shared logs, balances and approved memberships stay. Any targets for today still apply until midnight EAT.'
         }[action]));
         if (action !== 'restore') for (const link of links) {
           const consequence = action === 'archive' ? 'This link will stay active.'
             : link.pending ? 'Your entire pending application will be withdrawn.'
             : link.last ? 'From tomorrow, set up a new book in the challenge to continue reading.'
             : 'Your other books will stay active tomorrow.';
-          form.append(element('p','notice', link.name + (link.last ? ' · Your only book. ' : ' · ') + consequence));
+          const impact = element('section','book-impact');
+          impact.append(element('strong',undefined,link.name),
+            element('p',undefined,(link.last ? 'This is your only book here. ' : '') + consequence));
+          form.append(impact);
         }
         showForm(label,self,form,label,()=>post('/api/me/library/'+id,{action,revision}),
           ()=>returnAfterSave(()=>showLibrary(action==='archive'?'Archived':action==='restore' && book.position>=book.totalPages?'Completed':'Reading'),
@@ -830,7 +834,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     select('profile');
     void show('My Balances', () => request<MiniAppBalances>('/api/me/balances'), (view) => {
       panel.append(balanceSummary(view, (id) => showChallengeBalance(id, showBalances)));
-    }, showProfile);
+    }, ()=>showReader(account.id,showToday));
   }
 
   function showChallengeBalance(id: number, back: () => void) {
