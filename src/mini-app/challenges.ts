@@ -1,3 +1,4 @@
+import { reportControls, type ReportSettings } from './group-reports.js';
 import { socialProfile } from './social.js';
 import { settingsForm } from './settings.js';
 import type {
@@ -311,6 +312,13 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     }, back);
   }
 
+  function showReports(id:number,back:()=>void) {
+    const path = `/api/challenges/${id}/reports`;
+    void show('Telegram group reports',()=>request<ReportSettings>(path),state=>{
+      panel.append(reportControls(state,data=>post<ReportSettings>(path,data),()=>showReports(id,back)));
+    },back);
+  }
+
   function showManage(id: number, back: () => void, notice?: string) {
     const detailsPath = `/api/challenges/${id}`;
     const path = detailsPath + '/management';
@@ -330,6 +338,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
       );
       panel.append(members);
       if (!item.archivedOn) {
+        if (item.status!=='ended') members.append(button('Telegram group reports',()=>showReports(id,refresh),'secondary-button'));
         members.append(button('Edit details', () => {
           const { form, values } = challengeDetailsForm(item);
           showForm('Edit challenge details', refresh, form, 'Save details',
@@ -501,7 +510,18 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
   }
 
   function showReader(id: number, back: () => void) {
-    void show('Reader profile', () => request<ReaderProfile>(`/api/readers/${id}`), (reader, heading) => {
+    select(id===account.id ? 'profile' : undefined);
+    void show('Reader profile', async () => {
+      try { return await request<ReaderProfile>(`/api/readers/${id}`); }
+      catch (error) {
+        if (error instanceof RequestError && error.code==='not_found') return null;
+        throw error;
+      }
+    }, (reader, heading) => {
+      if (!reader) {
+        panel.append(element('p','notice','This profile is private or unavailable.'));
+        return;
+      }
       heading.textContent = 'Reader profile';
       if (id===account.id) panel.append(button('Reading stats & balances',showProfile,'history-book-link'));
       panel.append(socialProfile(reader,id,group=>openChallenge(group,()=>showReader(id,back)),id===account.id?showSettings:undefined));
@@ -870,7 +890,12 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
   const launch = new URLSearchParams(window.Telegram?.WebApp?.initData).get('start_param') ?? new URLSearchParams(location.search).get('tgWebAppStartParam');
   const reader = /^profile_([1-9]\d*)$/.exec(launch ?? '')?.[1] ?? new URLSearchParams(window.location.hash.slice(1).replace('?', '&')).get('reader');
   const log = /^(\d+):(\d+):(\d{4}-\d{2}-\d{2})$/.exec(new URLSearchParams(window.location.search).get('log') ?? '');
-  if (log) {
+  const direct = /^(challenge|log)_([1-9]\d*)$/.exec(launch ?? '');
+  if (direct) {
+    const id = Number(direct[2]);
+    if (direct[1]==='log') showReading({id,name:''},()=>openChallenge(id,showToday));
+    else openChallenge(id,showToday);
+  } else if (log) {
     select('today');
     const group = Number(log[1]), book = Number(log[2]);
     if (group) showReading({ id: group, name: '' }, showToday, book, log[3]);

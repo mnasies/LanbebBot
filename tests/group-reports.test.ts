@@ -1,3 +1,5 @@
+import { createBot } from '../src/bot/index';
+import { botInfo } from './fixtures/telegram';
 import assert from 'node:assert/strict';
 import type { Api } from 'grammy';
 import { createChallenge } from '../src/core/services/challenge';
@@ -48,4 +50,36 @@ testReadingDatabases('Group reports require the owner, respect privacy, and clai
   await settings(save);
   await db.run("UPDATE challenges SET status='ended' WHERE id=?",[id]);
   assert.equal(await deliverGroupReports(db,api,new Date(+now+86400000)),0);
+});
+
+testReadingDatabases('Group commands check admin status before linking and route reports to the connected chat',async(_t,db)=>{
+  const owner = await createReader(db,601,'Reader');
+  const {id} = await createChallenge(db,{ownerId:owner.id,name:'Club',startDate:'2026-01-01',penaltyBirr:0});
+  const result = await reportSettings(db,id,owner.id,{action:'connect'},botInfo.username);
+  const token = new URL((result.data as {link:string}).link).searchParams.get('startgroup');
+  const bot = createBot('fixture',db,{botInfo,miniAppUrl:'https://example.com/app/'});
+  const from = {id:601,is_bot:false,first_name:'Reader'};
+  const replies:string[]=[];
+  let admin=false;
+  bot.api.config.use(async(_prev,method,payload)=>{
+    if (method==='getMe') return {ok:true,result:botInfo};
+    if (method==='getChatAdministrators') return {ok:true,result:admin?[{user:from,status:'creator'}]:[]};
+    assert.equal(method,'sendMessage');
+    replies.push((payload as {text:string}).text);
+    return {ok:true,result:true};
+  });
+  let serial=0;
+  async function command(text:string) {
+    await bot.handleUpdate({update_id:++serial,message:{message_id:serial,from,date:Math.floor(Date.now()/1000),
+      chat:{type:'supergroup',id:-444,title:'Reading'},text,
+      entities:[{type:'bot_command',offset:0,length:text.split(' ')[0]!.length}]}});
+  }
+  await command('/start@'+botInfo.username+' '+token);
+  assert.match(replies.at(-1)!,/administrator/);
+  admin=true;
+  await command('/connect@'+botInfo.username+' '+token);
+  assert.match(replies.at(-1)!,/connected/);
+  await db.run('UPDATE group_reports SET enabled=1 WHERE challenge_id=?',[id]);
+  await command('/report');
+  assert.match(replies.at(-1)!,/Club/);
 });

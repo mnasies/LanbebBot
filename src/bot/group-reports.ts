@@ -19,8 +19,8 @@ export async function deliverGroupReports(db:DbClient, api:Sender, now=new Date(
     const {date,time} = localClock(now,group.timezone);
     if (!chat && (time<group.send_time || group.last_day===date)) continue;
     const claim = chat
-      ? await db.run('UPDATE group_reports SET last_manual=? WHERE challenge_id=? AND last_manual<? AND enabled=1 AND chat_id=?',
-        [now.getTime(),id,now.getTime()-60000,chat])
+      ? await db.run('UPDATE group_reports SET last_manual=? WHERE challenge_id=? AND last_manual<? AND enabled=1 AND chat_id=? AND mode=?',
+        [now.getTime(),id,now.getTime()-60000,chat,group.mode])
       : await db.run(`UPDATE group_reports SET last_day=? WHERE challenge_id=? AND last_day IS ?
         AND enabled=1 AND chat_id=? AND mode=? AND timezone=? AND send_time=?`,
         [date,id,group.last_day,group.chat_id,group.mode,group.timezone,group.send_time]);

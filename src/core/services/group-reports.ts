@@ -68,13 +68,26 @@ export async function renderReport(db:DbClient, group:Report, now:Date, bot?:str
     const results = group.mode==='accountability'
       ? await listFinalizedReadingDays(db,id,through,undefined,rows.length) : [];
     const missed = new Map(results.filter(r=>r.date===through && r.outcome!=='met').map(r=>[r.membershipId,r]));
+    const streaks = await db.all<{membership:number;days:number}>(`
+      WITH dates AS (
+        SELECT DISTINCT l.membership_id, l.log_date FROM reading_logs l
+        JOIN memberships m ON m.id=l.membership_id
+        WHERE m.challenge_id=? AND l.log_date<=? AND l.pages_read>0
+      ), runs AS (
+        SELECT membership_id,log_date,julianday(log_date)+ROW_NUMBER() OVER (
+          PARTITION BY membership_id ORDER BY log_date DESC) series FROM dates
+      )
+      SELECT membership_id membership,COUNT(*) days FROM runs GROUP BY membership_id,series
+      HAVING MAX(log_date)>=date(?,'-1 day')`,[id,today,today]);
+    const streak = new Map(streaks.map(s=>[s.membership,s.days]));
     const visible = rows.filter(r=>!r.private);
     for (const row of visible) {
       const name = format(row.name.slice(0,48));
       const link = bot ? `<a href="https://t.me/${bot}?startapp=profile_${row.reader}">${name}</a>` : name;
       const result = missed.get(row.id);
+      const days = streak.get(row.id);
       const status = !row.goal ? '📖' : row.pages>=row.goal ? '✅' : '⏳';
-      lines.push(`${status} ${link} · ${row.pages}${row.goal?'/'+row.goal:''} pages`+
+      lines.push(`${status} ${link} · ${row.pages}${row.goal?'/'+row.goal:''} pages`+(days ? ' 🔥 '+days : '')+
         (result ? ` · Missed ${through} (${result.penaltyBirr} ETB each)` : ''));
     }
   }

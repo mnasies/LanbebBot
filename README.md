@@ -40,3 +40,33 @@ Set `LANBEB_TEST_D1=1` to include the local D1 integration tests.
 ## License
 
 Lanbeb’s source code is available under the [MIT License](LICENSE).
+
+### Reader profiles and Telegram group reports
+
+Build the Mini App with `node --import tsx scripts/build-mini-app.ts`. Apply migrations through
+`0009_group_reports.sql` before deploying the Worker. The local SQLite entrypoint migrates automatically.
+Configure the bot's Main Mini App in BotFather with the HTTPS Mini App URL for direct
+`startapp` profile, challenge and logging links. Enable group joining for the bot.
+Keep the existing five-minute Worker cron and allow message and my_chat_member updates.
+Polling also checks reports when the Mini App URL is configured.
+
+Open **Profile → Edit profile** to set a cover, bio, book visibility, calendar visibility and
+profile privacy. Share links use the permanent Lanbeb reader ID. A private profile only opens
+for its owner. Shared challenge records remain available to authorized members.
+
+Open **Manage challenge → Telegram group reports** as the challenge owner. Generate a
+ten-minute link, choose a group you administer, then refresh the connection in Lanbeb.
+If the bot is already present, use the displayed command in that group. Preview a style,
+select a delivery time and timezone, enable delivery and save. Multiple challenges can use
+one group. Each challenge has one destination. Changing groups pauses reports until enabled again.
+
+- Summary mode sends totals only. Named modes omit private profiles from individual rows.
+- Accountability includes the latest closed day's finalized misses and per-recipient penalties
+  where finalized reading days are available. Reading dates and grace periods use EAT.
+- The first check at or after the selected local time sends the daily report. Enabling after
+  that time can send today's report immediately. Paused, archived and ended challenges do not send.
+- Anyone in the connected group can use `/report` for enabled challenges once per minute.
+  Manual reports do not replace scheduled delivery. Disable reports or disconnect in the same settings.
+
+For a staging check, connect a test group, preview each mode, verify the name and logging
+links in Telegram, then verify a scheduled delivery and pause the schedule.
