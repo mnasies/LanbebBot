@@ -11,8 +11,8 @@ export function balanceRoute(path: string): { challengeId?: number } | null {
 function forDisplay({ memberBalances, ...challenge }: UserChallengeBalances) {
   return {
     ...challenge,
-    memberBalances: memberBalances.map(({ otherMemberName, owedToOther, owedFromOther, net }) => ({
-      name: otherMemberName, owedToOther, owedFromOther, net,
+    memberBalances: memberBalances.map(({ otherMemberId, otherMemberName, owedToOther, owedFromOther, net }) => ({
+      readerId:otherMemberId, name: otherMemberName, owedToOther, owedFromOther, net,
     })),
   };
 }

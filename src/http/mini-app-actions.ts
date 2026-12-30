@@ -182,6 +182,7 @@ export async function runChallengeAction(
       ]);
       return {
         id: membership.id,
+        readerId: membership.user_id,
         name: applicant ? [applicant.first_name, applicant.last_name].filter(Boolean).join(' ') : 'Unknown reader',
         username: applicant?.username ?? null,
         books: commitments.map((book) => ({

@@ -80,6 +80,7 @@ async function toDetails(
     } : {}),
     ...(membership?.status === 'rejected' ? { applicationStatus: 'declined' as const } : {}),
     description: challenge.description,
+    ownerReaderId: challenge.owner_id,
     ownerName: owner ? (owner.username ? `@${owner.username}` : owner.first_name) : null,
     startDate: challenge.start_date,
     endDate: challenge.end_date,

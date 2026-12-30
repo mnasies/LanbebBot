@@ -7,6 +7,7 @@ export interface Inbox {
     kind: 'missed' | 'request' | 'approved' | 'rejected' | 'pause' | 'resume' | 'end';
     challengeId: number;
     challengeName: string;
+    readerId:number|null;
     memberName: string | null;
     date: string;
     read: boolean;
@@ -30,13 +31,18 @@ function noticeTitle(item: Inbox['notices'][number]): string {
   }
 }
 
-export function noticeCards(data: Inbox, open: (notice: Inbox['notices'][number]) => void) {
+export function noticeCards(data: Inbox, profile:(id:number)=>void, open: (notice: Inbox['notices'][number]) => void) {
   const list = element('div', 'challenge-list');
   if (!data.notices.length) list.append(element('p', 'notice',
     data.reminders.length ? 'No other notifications yet.' : 'You have no notifications here yet.'));
   for (const notice of data.notices) {
     const card = button('', () => open(notice), 'challenge-card');
-    card.append(element('span', 'challenge-name', noticeTitle(notice)),
+    let title = noticeTitle(notice);
+    if (notice.readerId && notice.memberName && title.startsWith(notice.memberName)) {
+      list.append(button(notice.memberName,()=>profile(notice.readerId!),'history-book-link'));
+      title = title.slice(notice.memberName.length).replace(/^’s /,'').trim();
+    }
+    card.append(element('span', 'challenge-name', title),
       element('span', 'challenge-meta', `${notice.challengeName} · ${notice.date} (EAT)`));
     if (!notice.read) card.append(element('span', 'status-pill', 'New'));
     list.append(card);

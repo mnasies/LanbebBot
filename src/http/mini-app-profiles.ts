@@ -74,7 +74,17 @@ export async function publicProfile(db: DbClient, viewer: number, reader: number
     longest = Math.max(longest,run);
     if (run === i+1 && activity[0]!.date >= addDays(today,-1)) streak = run;
   }
+  const perfect = await db.get(`
+    SELECT f.challenge_id FROM finalized_reading_days f
+    JOIN memberships m ON m.id=f.membership_id JOIN challenges c ON c.id=f.challenge_id
+    JOIN reading_day_policy p ON p.challenge_id=c.id
+    LEFT JOIN reading_day_adjustments a ON a.id=(SELECT MAX(id) FROM reading_day_adjustments
+      WHERE membership_id=m.id AND reading_date=f.reading_date)
+    WHERE m.user_id=? AND m.status='approved' AND c.end_date<? AND p.next_date>c.end_date
+      AND p.first_date<=c.start_date
+    GROUP BY f.challenge_id HAVING MIN(COALESCE(a.pages,f.pages)>=f.goal)=1 LIMIT 1`,[reader,today]);
   const badges = [
+    perfect && '🎯 Perfect Run',
     pages && '🌱 First Step', longest>=7 && '🔥 On Fire', longest>=30 && '💎 Unstoppable',
     finished>=10 && '📚 Bookworm', pages>=1000 && '📖 Thousand Pages',
     totals?.leader && '👑 Community Builder', challenges.some(c=>c.done) && '🏆 Finisher',

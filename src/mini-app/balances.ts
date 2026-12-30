@@ -37,7 +37,7 @@ export function balanceSummary(view: MiniAppBalances, open: (id: number) => void
   return content;
 }
 
-export function challengeBalance(view: MiniAppChallengeBalance): DocumentFragment {
+export function challengeBalance(view: MiniAppChallengeBalance, profile:(id:number)=>void): DocumentFragment {
   const content = document.createDocumentFragment();
   content.append(
     element('p', 'detail-state', `${etb(view.penaltyBirr)} per missed day · ${view.missedDaysCount} missed days evaluated`),
@@ -49,7 +49,7 @@ export function challengeBalance(view: MiniAppChallengeBalance): DocumentFragmen
     const heading = element('div', 'balance-direction');
     const title = member.net > 0 ? `You owe ${member.name}`
       : member.net < 0 ? `${member.name} owes you` : `Even with ${member.name}`;
-    heading.append(element('h4', undefined, title), element('strong', 'balance-value', etb(member.net)));
+    heading.append(button(title,()=>profile(member.readerId),'history-book-link'), element('strong', 'balance-value', etb(member.net)));
     row.append(heading);
     if (member.net !== 0) {
       row.append(element('p', 'detail-state', `Before offsetting: ${etb(member.owedToOther)} owed by you · ${etb(member.owedFromOther)} owed to you`));

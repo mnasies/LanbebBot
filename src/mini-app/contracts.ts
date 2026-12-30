@@ -65,6 +65,7 @@ export interface MiniAppChallengeDetails extends MiniAppChallengeSummary {
   finalizedDaysFrom?: string;
   canChangeParticipation?: boolean;
   description: string | null;
+  ownerReaderId:number;
   ownerName: string | null;
   startDate: string;
   endDate: string | null;
@@ -89,6 +90,7 @@ export interface MiniAppPublicPage extends MiniAppChallengeList {
 }
 
 export interface MiniAppJoinRequest {
+  readerId:number;
   id: number;
   name: string;
   username: string | null;
@@ -216,7 +218,7 @@ export interface MiniAppChallengeBalance {
   totalOwedByMe: number;
   totalOwedToMe: number;
   missedDaysCount: number;
-  memberBalances: Array<{ name: string; owedToOther: number; owedFromOther: number; net: number }>;
+  memberBalances: Array<{ readerId:number; name: string; owedToOther: number; owedFromOther: number; net: number }>;
 }
 
 export interface MiniAppBalances {
@@ -237,6 +239,8 @@ export interface MiniAppReadingDays {
     penaltyBirr: number;
     adjustmentReason: string | null;
     name: string;
+    readerId:number;
+    recipientIds:number[];
     recipients: string[];
   }>;
   next: boolean;

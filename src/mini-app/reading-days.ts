@@ -3,7 +3,7 @@ import { button, element } from './dom.js';
 
 const outcomes = { none: 'No reading recorded', below: 'Below target', met: 'Target met' };
 
-export function readingDayCards(data: MiniAppReadingDays, adjust: (row: MiniAppReadingDays['results'][number]) => void) {
+export function readingDayCards(data: MiniAppReadingDays, profile:(id:number)=>void, adjust: (row: MiniAppReadingDays['results'][number]) => void) {
   const view = document.createDocumentFragment();
   const deadline = new Date(data.deadline).toLocaleString(undefined, {
     timeZone: 'Africa/Addis_Ababa', dateStyle: 'medium', timeStyle: 'short',
@@ -14,10 +14,11 @@ export function readingDayCards(data: MiniAppReadingDays, adjust: (row: MiniAppR
   const list = element('div', 'challenge-list');
   for (const row of data.results) {
     const card = element('article', 'reading-summary');
-    card.append(element('h3', undefined, `${row.name} · ${row.date}`),
+    card.append(button(`${row.name} · ${row.date}`,()=>profile(row.readerId),'history-book-link'),
       element('p', 'detail-state', `${outcomes[row.outcome]} · ${row.pages}/${row.goal} pages`));
     if (row.recipients.length) {
-      card.append(element('p', 'detail-state', `${row.penaltyBirr} ETB each to ${row.recipients.join(', ')}`));
+      card.append(element('p','detail-state',row.penaltyBirr+' ETB each to'));
+      row.recipients.forEach((name,i)=>card.append(button(name,()=>profile(row.recipientIds[i]!),'history-book-link'),' '));
     }
     if (row.adjustmentReason) {
       card.append(element('p', 'notice', `Adjusted from ${row.originalPages} pages. ${row.adjustmentReason}`));

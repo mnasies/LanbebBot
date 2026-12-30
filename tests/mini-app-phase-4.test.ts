@@ -192,7 +192,7 @@ async function exercise(db: DbClient) {
   const chatRequest = await findByChallengeAndUser(db, challengeId, chatReader.id);
   assert.ok(chatRequest);
   const queue = await (await api(owner, queuePath)).json() as { requests: MiniAppJoinRequest[] };
-  assert.deepEqual(queue.requests, [{ id: chatRequest.id, name: 'Chat reader', username: null, books }]);
+  assert.deepEqual(queue.requests, [{ id: chatRequest.id, readerId: chatRequest.user_id, name: 'Chat reader', username: null, books }]);
   assert.equal((await api(owner, `/api/challenges/${viaChat.id}/join-requests/${chatRequest.id}/decision`, { decision: 'approved' })).status, 404);
   assert.equal((await api(owner, `${queuePath}/${chatRequest.id}/decision`, { decision: 'approved' })).status, 200);
   assert.equal((await findByChallengeAndUser(db, challengeId, chatReader.id))?.status, 'approved');

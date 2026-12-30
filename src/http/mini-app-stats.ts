@@ -19,8 +19,8 @@ export async function runStats(db: DbClient, userId: number, challengeId: number
     ? { kind: 'personal', source } : { kind: 'group', challengeId }, Number(weeks) as 12 | 26 | 52);
   if (!data) return { status: 404, data: { error: 'not_found' } };
   if (challengeId === null) return { status: 200, data };
-  const members = await db.all<{ name: string; pages: number; owner: number; activeDays: number; lastRead: string | null }>(
-    `SELECT COALESCE(NULLIF(p.display_name,''),trim(u.first_name || ' ' || COALESCE(u.last_name,''))) name,
+  const members = await db.all<{ readerId:number; name: string; pages: number; owner: number; activeDays: number; lastRead: string | null }>(
+    `SELECT u.id readerId, COALESCE(NULLIF(p.display_name,''),trim(u.first_name || ' ' || COALESCE(u.last_name,''))) name,
         COALESCE(SUM(l.pages_read),0) pages, c.owner_id=? owner,
         COUNT(DISTINCT CASE WHEN l.pages_read>0 THEN l.log_date END) activeDays,
         MAX(CASE WHEN l.pages_read>0 THEN l.log_date END) lastRead
@@ -31,6 +31,6 @@ export async function runStats(db: DbClient, userId: number, challengeId: number
         AND EXISTS (SELECT 1 FROM memberships viewer WHERE viewer.challenge_id=c.id AND viewer.user_id=? AND viewer.status='approved')
       GROUP BY m.id ORDER BY pages DESC, name COLLATE NOCASE, m.id`,
     [userId, data.firstDay, data.today, challengeId, userId]);
-  return { status: 200, data: { ...data, members: members.map(({ name, pages, owner, activeDays, lastRead }) =>
-    owner ? { name, pages, activeDays, lastRead } : { name, pages }) } };
+  return { status: 200, data: { ...data, members: members.map(({ readerId, name, pages, owner, activeDays, lastRead }) =>
+    owner ? { readerId, name, pages, activeDays, lastRead } : { readerId, name, pages }) } };
 }

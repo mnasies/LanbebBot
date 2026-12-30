@@ -1,3 +1,4 @@
+import { socialProfile } from './social.js';
 import { settingsForm } from './settings.js';
 import type {
   ReaderProfile, ReaderSettings, MiniAppAccount, ChallengeRole, MiniAppChallengeDetails, MiniAppChallengeList, MiniAppChallengeSummary,
@@ -284,7 +285,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
       if (!reviewing && requests.length) panel.append(element('p', 'notice', 'Requests can be reviewed while the challenge is active.'));
       for (const item of requests) {
         const card = element('section', 'request-card');
-        card.append(element('h3', undefined, item.name + (item.username ? ` (@${item.username})` : '')));
+        card.append(button(item.name + (item.username ? ` (@${item.username})` : ''),()=>showReader(item.readerId,()=>showQueue(id,back,reviewing)),'history-book-link'));
         const books = element('ul', 'rules');
         for (const book of item.books) {
           books.append(element('li', undefined,
@@ -387,6 +388,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     ]) {
       const row = element('div');
       row.append(element('dt', undefined, label), element('dd', undefined, value));
+      if (label==='Owner' && item.ownerName) row.lastElementChild!.replaceChildren(button(item.ownerName,()=>showReader(item.ownerReaderId,reload),'history-book-link'));
       facts.append(row);
     }
     const info = element('details', 'challenge-rules');
@@ -500,26 +502,9 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
 
   function showReader(id: number, back: () => void) {
     void show('Reader profile', () => request<ReaderProfile>(`/api/readers/${id}`), (reader, heading) => {
-      heading.textContent = reader.name;
-      if (reader.username) panel.append(element('p', 'detail-state', '@' + reader.username));
-      if (reader.bio) panel.append(element('p', 'description', reader.bio));
-      if (id === account.id && reader.botUsername) {
-        const link = element('input');
-        link.readOnly = true;
-        link.value = `https://t.me/${reader.botUsername}?start=reader_${id}`;
-        link.addEventListener('focus', () => link.select());
-        const label = element('label', 'form-field', 'Share your reader profile');
-        label.append(link);
-        panel.append(label);
-      }
-      panel.append(element('h3', undefined, 'Books visible to you'));
-      if (!reader.books.length) panel.append(element('p', 'detail-state', 'No books to show.'));
-      for (const book of reader.books) {
-        const row = element('article', 'reading-summary');
-        row.append(element('h4', undefined, book.title), element('p', 'detail-state',
-          [book.author, `${book.totalPages} pages`].filter(Boolean).join(' · ')));
-        panel.append(row);
-      }
+      heading.textContent = 'Reader profile';
+      if (id===account.id) panel.append(button('Reading stats & balances',showProfile,'history-book-link'));
+      panel.append(socialProfile(reader,id,group=>openChallenge(group,()=>showReader(id,back)),id===account.id?showSettings:undefined));
     }, back);
   }
 
@@ -534,7 +519,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     });
     const identity = element('div', 'profile-identity');
     const name = account.settings?.displayName || [account.firstName, account.lastName].filter(Boolean).join(' ');
-    identity.append(element('strong', undefined, name));
+    identity.append(button(name,()=>showReader(account.id,showProfile),'history-book-link'));
     if (account.username) identity.append(element('span', undefined, `@${account.username}`));
     const overview = element('div', 'profile-overview');
     identity.append(button('Reader profile', () => showReader(account.id, showProfile), 'history-book-link'));
@@ -544,7 +529,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
 
   function showChallengeStats(id: number, back: () => void, selection: StatsSelection = { weeks: '12', source: 'all' }) {
     void show('Challenge dashboard', () => request<ReadingStats>(`/api/challenges/${id}/stats?weeks=${selection.weeks}`),
-      (view) => panel.append(statsContent(view, selection, true, (next) => showChallengeStats(id, back, next))), back);
+      (view) => panel.append(statsContent(view, selection, true, (next) => showChallengeStats(id, back, next),reader=>showReader(reader,()=>showChallengeStats(id,back,selection)))), back);
   }
 
   function showLibrary(section: 'Reading' | 'Completed' = 'Reading', pageIndex = 0) {
@@ -704,7 +689,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
         if (item.challengeId === null) showPersonalReading(item.bookId, back, item.date);
         else showReading({ id: item.challengeId, name: item.challengeName ?? 'Challenge' }, back, item.bookId, item.date);
       }));
-      panel.append(noticeCards(inbox, (notice) => {
+      panel.append(noticeCards(inbox,reader=>showReader(reader,back), (notice) => {
         void request(`${path}/${notice.id}`, { method: 'PUT' }).catch(() => {});
         if (notice.kind === 'missed') {
           const reload = () => showInbox(cursors);
@@ -787,7 +772,8 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     const active = item.status === 'active' && !item.archivedOn;
     void show('Members & Reading', () => request<MiniAppMemberProgress>(`${path}?page=${pageIndex}`), (result) => {
       panel.append(element('p', 'detail-state', item.name), memberList(result, active, (memberId, memberName) => {
-        void show(memberName, () => request<MiniAppMemberDetails>(`${path}/${memberId}`), (details) => {
+        void show("Member reading", () => request<MiniAppMemberDetails>(`${path}/${memberId}`), (details) => {
+          panel.append(button(memberName,()=>showReader(result.members.find(m=>m.id===memberId)!.readerId,returnToMembers),'history-book-link'));
           panel.append(memberDetails(details, active));
           if (item.role === 'owner' && item.canChangeParticipation && details.canRemove) {
             panel.append(button('Remove member', () => confirmParticipation(item.id, 'remove', returnToMembers, memberId), 'back-button'));
@@ -808,7 +794,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
   function showChallengeBalance(id: number, back: () => void) {
     void show('Challenge balances', () => request<MiniAppChallengeBalance>(`/api/challenges/${id}/balance`), (view, heading) => {
       heading.textContent = view.challengeName;
-      panel.append(challengeBalance(view));
+      panel.append(challengeBalance(view,reader=>showReader(reader,()=>showChallengeBalance(id,back))));
     }, back);
   }
 
@@ -816,7 +802,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     const path = `/api/challenges/${id}/reading-days`;
     const reload = () => showReadingDays(id, back, pageIndex);
     void show('Reading days', () => request<MiniAppReadingDays>(`${path}?page=${pageIndex}`), (days) => {
-      panel.append(readingDayCards(days, (row) => {
+      panel.append(readingDayCards(days,reader=>showReader(reader,reload), (row) => {
         const { form, values } = adjustmentForm(row.pages);
         showForm('Adjust finalized day', reload, form, 'Save adjustment',
           () => post(path, { membershipId: row.membershipId, date: row.date, ...values() }),
@@ -871,7 +857,7 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
   }
 
   settingsTab.addEventListener('click', showSettings);
-  profileTab.addEventListener('click', showProfile);
+  profileTab.addEventListener('click', () => showReader(account.id,showToday));
   mineTab.addEventListener('click', () => showMine());
   todayTab.addEventListener('click', showToday);
   libraryTab.addEventListener('click', () => showLibrary());
@@ -881,7 +867,8 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     void show('Challenge invitation', () => post<MiniAppChallengeDetails>('/api/invites/preview', { token }),
       (item, heading) => detail(item, heading, () => showInvite(token), token), showToday);
   }
-  const reader = new URLSearchParams(window.location.hash.slice(1).replace('?', '&')).get('reader');
+  const launch = new URLSearchParams(window.Telegram?.WebApp?.initData).get('start_param') ?? new URLSearchParams(location.search).get('tgWebAppStartParam');
+  const reader = /^profile_([1-9]\d*)$/.exec(launch ?? '')?.[1] ?? new URLSearchParams(window.location.hash.slice(1).replace('?', '&')).get('reader');
   const log = /^(\d+):(\d+):(\d{4}-\d{2}-\d{2})$/.exec(new URLSearchParams(window.location.search).get('log') ?? '');
   if (log) {
     select('today');

@@ -41,7 +41,7 @@ testReadingDatabases('Reader book visibility and dashboard detail follow members
   const dashboard = '/api/challenges/' + club.id + '/stats';
   assert.equal((await readingApi(db, guest, dashboard)).status, 404);
   const stats = async (viewer: typeof reader) => (await readingApi(db, viewer, dashboard)).json() as Promise<{ members: object[] }>;
-  assert.deepEqual((await stats(reader)).members, [{ name: 'Bookworm', pages: 0 }, { name: 'Owner', pages: 0 }]);
+  assert.deepEqual((await stats(reader)).members, [{ readerId:reader.id, name: 'Bookworm', pages: 0 }, { readerId:owner.id, name: 'Owner', pages: 0 }]);
   assert.ok((await stats(owner)).members.every(m => 'activeDays' in m && 'lastRead' in m));
   const challengePath = '/api/challenges/' + club.id;
   assert.equal((await readingApi(db, reader, challengePath, undefined, 'DELETE')).status, 404);

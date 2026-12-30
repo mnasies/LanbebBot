@@ -10,10 +10,10 @@ const visible = `n.recipient_id = ? AND (
 
 export async function listNotices(db: DbClient, userId: number, before?: number) {
   const [items, setting, reminders] = await Promise.all([db.all<{
-    id: number; kind: string; challengeId: number; challengeName: string; memberName: string | null;
+    id: number; kind: string; challengeId: number; challengeName: string; readerId:number|null; memberName: string | null;
     date: string; read: number; corrected: number;
   }>(
-    `SELECT n.id, n.kind, c.id AS challengeId, c.name AS challengeName, n.reading_date AS date,
+    `SELECT u.id readerId,n.id, n.kind, c.id AS challengeId, c.name AS challengeName, n.reading_date AS date,
         (n.read_at IS NOT NULL) AS read, TRIM(u.first_name || ' ' || COALESCE(u.last_name, '')) AS memberName,
         COALESCE((SELECT pages > 0 FROM reading_day_adjustments a
           WHERE a.challenge_id = n.challenge_id AND a.membership_id = n.subject_membership_id AND a.reading_date = n.reading_date

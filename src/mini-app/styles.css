@@ -629,3 +629,24 @@ button:disabled { opacity: 0.55; cursor: default; }
 .account-actions { display: flex; align-items: center; gap: 0.4rem; }
 #settings { min-height: 2.5rem; padding: 0.3rem 0.5rem; font-size: 0.83rem; color: var(--accent); border: 1px solid var(--line); background: transparent; }
 #settings[aria-pressed="true"] { background: var(--marker); color: var(--marker-ink); }
+
+.social { text-align:center; overflow-wrap:anywhere }
+.social h3 { text-align:left; margin:1.6rem 0 .75rem; font: bold 1.2rem var(--serif) }
+.reader-cover { position:relative; height:100px; margin-bottom:48px; border-radius:16px; background:repeating-linear-gradient(125deg,transparent 0 16px,#fff2 16px 18px),linear-gradient(135deg,#461d43,#ba5368) }
+.reader-cover[data-cover=forest] { background-color:#206044; background-blend-mode:screen,luminosity }
+.reader-cover[data-cover=ocean] { background-color:#145b89; background-blend-mode:screen,luminosity }
+.reader-avatar { position:absolute; bottom:-42px; left:50%; transform:translateX(-50%); display:grid; place-items:center; width:84px; height:84px; border:4px solid var(--paper); border-radius:50%; overflow:hidden; background:var(--marker); color:var(--marker-ink); font: bold 36px var(--serif) }
+.reader-avatar img { position:absolute; width:100%; height:100%; object-fit:cover }
+.reader-actions,.reader-book,.reader-totals { display:flex; align-items:center; justify-content:center; gap:.65rem; margin:1rem 0 }
+.reader-actions { flex-wrap:wrap }
+.reader-actions > * { width:auto; text-decoration:none }
+.reader-totals { border-block:1px solid var(--line); padding:1rem 0; font-size:.8rem }
+.reader-totals div { flex:1 }
+.reader-totals strong { display:block; font: bold 1.5rem var(--serif); color:var(--accent) }
+.reader-badge { display:inline-block; border-radius:2rem; padding:.5rem .8rem; background:var(--tint); margin:.2rem }
+.reader-book { text-align:left; justify-content:start }
+.reader-book div { flex:1 }
+.reader-book progress { width:100%; accent-color:var(--accent); height:8px }
+.reader-grid { display:grid; grid-template-rows:repeat(7,1fr); grid-auto-flow:column; gap:4px }
+.reader-grid button { padding:0; min-height:0; aspect-ratio:1; width:100%; border:0; background:var(--tint); border-radius:4px }
+.social > .history-book-link { display:block; margin:.75rem 0 }

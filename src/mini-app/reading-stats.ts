@@ -5,7 +5,7 @@ export interface ReadingStats {
   today: string;
   days: Array<{ date: string; pages: number }>;
   challenges: Array<{ id: number; name: string; archivedOn: string | null }>;
-  members?: Array<{ name: string; pages: number; activeDays?: number; lastRead?: string | null }>;
+  members?: Array<{ readerId:number; name: string; pages: number; activeDays?: number; lastRead?: string | null }>;
   totalPages: number;
   readingDays: number;
   bestStreak: number;
@@ -24,7 +24,7 @@ const monthDate = new Intl.DateTimeFormat(undefined, { month: 'short', timeZone:
 const labelDate = (value: string, formatter = date) => formatter.format(new Date(value + 'T00:00:00Z'));
 const pagesLabel = (count: number) => `${number.format(count)} ${count === 1 ? 'page' : 'pages'}`;
 
-function filters(view: ReadingStats, selected: StatsSelection, group: boolean, change: (selection: StatsSelection) => void) {
+function filters(view: ReadingStats, selected: StatsSelection, group: boolean, change: (selection: StatsSelection) => void, profile?: (id:number)=>void) {
   const controls = element('div', 'stats-filters');
   const period = element('label', 'form-field', 'Period');
   const weeks = element('select');
@@ -267,7 +267,7 @@ function dataTable(days: ReadingStats['days']) {
   return details;
 }
 
-export function statsContent(view: ReadingStats, selection: StatsSelection, group: boolean, change: (selection: StatsSelection) => void) {
+export function statsContent(view: ReadingStats, selection: StatsSelection, group: boolean, change: (selection: StatsSelection) => void, profile?: (id:number)=>void) {
   const content = document.createDocumentFragment();
   content.append(filters(view, selection, group, change), metrics(view));
   content.append(element('p', 'detail-state', group
@@ -288,7 +288,7 @@ export function statsContent(view: ReadingStats, selection: StatsSelection, grou
     const body = table.createTBody();
     for (const member of view.members) {
       const row = body.insertRow();
-      row.insertCell().textContent = member.name;
+      row.insertCell().append(button(member.name,()=>profile?.(member.readerId),'history-book-link'));
       row.insertCell().textContent = number.format(member.pages);
       if (owner) {
         row.insertCell().textContent = number.format(member.activeDays ?? 0);
