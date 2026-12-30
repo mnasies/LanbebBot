@@ -3,16 +3,28 @@ export interface ReaderSettings {
   bio: string;
   timezone: string;
   theme: 'auto' | 'light' | 'dark';
+  privateProfile: boolean;
+  publicActivity: boolean;
+  cover: string;
   publicBooks: boolean;
   reminderHour: number | null;
 }
 
 export interface ReaderProfile {
+  avatar: string | null;
+  cover: string;
+  joined: string;
+  pages: number;
+  finished: number;
+  streak: number;
+  badges: string[];
+  days: Array<{date:string; pages:number}>;
+  challenges: Array<{id:number; name:string; done:number}>;
   botUsername?: string;
   name: string;
   bio: string;
   username: string | null;
-  books: Array<{ title: string; author: string | null; totalPages: number }>;
+  books: Array<{ title: string; author: string | null; totalPages: number; position:number }>;
 }
 
 export interface MiniAppAccount {

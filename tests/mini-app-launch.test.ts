@@ -87,3 +87,20 @@ testReadingDatabases('Telegram reminders follow local time, deliver once and log
   await deliverReadingReminders(db, api, app, new Date('2026-03-09T13:00:00Z'));
   assert.equal(messages.length, 1);
 });
+
+testReadingDatabases('Profile privacy survives legacy settings saves and hides personal activity', async (_t, db) => {
+  const reader = await createReader(db, 301, 'Reader');
+  const guest = await createReader(db, 302, 'Guest');
+  const path = '/api/readers/' + reader.id;
+  const save = (extra: object) => readingApi(db, reader, '/api/me/settings', {...preferences,...extra});
+  assert.equal((await save({privateProfile:true,publicBooks:true})).status,200);
+  await save({});
+  assert.equal((await readingApi(db,guest,path)).status,404);
+  assert.equal((await readingApi(db,reader,path)).status,200);
+  assert.equal((await save({cover:'unknown'})).status,400);
+  await save({privateProfile:false,cover:'forest'});
+  const data = await (await readingApi(db,guest,path)).json() as Record<string,unknown>;
+  assert.equal(data.cover,'forest');
+  assert.deepEqual(data.days,[]);
+  assert.equal(data.telegram_id,undefined);
+});

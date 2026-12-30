@@ -7,6 +7,7 @@ const sessionLifetimeSeconds = 60 * 60;
 interface TelegramIdentity {
   telegram_id: number;
   first_name: string;
+  avatar?: string;
   last_name: string | null;
   username: string | null;
 }
@@ -61,6 +62,8 @@ export async function verifyTelegramLaunch(
       return null;
     }
     return {
+      ...(typeof identity['photo_url'] === 'string' && /^https:\/\/(?:[a-z0-9-]+\.)*t\.me\//i.test(identity['photo_url'])
+        ? { avatar: identity['photo_url'] } : {}),
       telegram_id: identity['id'],
       first_name: identity['first_name'],
       last_name: typeof identity['last_name'] === 'string' ? identity['last_name'] : null,

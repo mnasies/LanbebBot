@@ -129,6 +129,7 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
       const identity = typeof initData === 'string' ? await verifyTelegramLaunch(initData, token) : null;
       if (!identity) return json({ error: 'invalid_launch' }, 401);
       const user = await createOrUpdate(options.db, identity);
+      await options.db.run('UPDATE users SET avatar=? WHERE id=? AND avatar IS NOT ?', [identity.avatar ?? null,user.id,identity.avatar ?? null]);
       return json({ token: await issueMiniAppSession(user.id, secret) });
     }
 
@@ -144,8 +145,8 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     if (profile) {
       const result = await publicProfile(options.db, user.id, Number(profile[1]));
       if (!result) return json({ error: 'not_found' }, 404);
-      const botUsername = user.id === Number(profile[1]) ? options.botUsername
-        ?? (await options.telegram?.getMe().catch(() => undefined))?.username : undefined;
+      const botUsername = options.botUsername
+        ?? (await options.telegram?.getMe().catch(() => undefined))?.username;
       return json({ ...result, botUsername });
     }
 

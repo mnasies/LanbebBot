@@ -121,6 +121,9 @@ export function initSqliteSchema(db: Database.Database): void {
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'reader_preferences'").get()) {
       db.exec(readFileSync(new URL('../../migrations/0007_reader_preferences.sql', import.meta.url), 'utf8'));
     }
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name='avatar'").get()) {
+      db.exec(readFileSync(new URL("../../migrations/0008_social.sql", import.meta.url), "utf8"));
+    }
   }).immediate();
 }
 
