@@ -1,3 +1,4 @@
+import { registerGroupReports } from './group-reports';
 import { registerReadingChat } from './reading-chat';
 // Bot instance creation, middleware registration, fallback, and global error handling.
 import { Bot, session, type BotConfig } from 'grammy';
@@ -52,6 +53,7 @@ export function createBot(
   );
 
   if (miniAppUrl) {
+    registerGroupReports(bot,db);
     registerReadingChat(bot, db, miniAppUrl);
   } else {
     // Global /start command

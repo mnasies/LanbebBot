@@ -1,3 +1,4 @@
+import { deliverGroupReports } from './bot/group-reports';
 import { deliverReadingReminders } from './bot/reading-reminders';
 // Local Node.js entry point: loads config, initializes SQLite DB, starts long-polling.
 import { createBot } from './bot/index';
@@ -17,7 +18,7 @@ async function main(): Promise<void> {
   async function remind() {
     if (delivering || !cfg.miniAppUrl) return;
     delivering = true;
-    try { await deliverReadingReminders(sqlite.client, bot.api, cfg.miniAppUrl); }
+    try { await Promise.all([deliverReadingReminders(sqlite.client, bot.api, cfg.miniAppUrl), deliverGroupReports(sqlite.client,bot.api)]); }
     catch { console.error('[Lanbeb] Scheduled reminder check failed.'); }
     finally { delivering = false; }
   }

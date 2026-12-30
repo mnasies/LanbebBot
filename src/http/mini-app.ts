@@ -1,3 +1,4 @@
+import { reportSettings } from './group-reports';
 import { readerSettings, saveSettings, publicProfile } from './mini-app-profiles';
 import { libraryRoute, runLibrary } from './mini-app-library';
 import type { DbClient } from '../core/db';
@@ -111,12 +112,13 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
   const notices = noticesRoute(path);
   const stats = statsRoute(path);
   const profile = /^\/api\/readers\/([1-9]\d*)$/.exec(path);
+  const reports = /^\/api\/challenges\/([1-9]\d*)\/reports$/.exec(path);
   const settings = path === '/api/me/settings';
   const isPost = path === '/api/session' || path === '/api/invites/preview';
-  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member || balance || stats || profile || settings);
+  const isGet = path === '/api/me' || path === '/api/me/challenges' || path === '/api/challenges' || Boolean(challengeId || member || balance || stats || profile || reports || settings);
   if (!isPost && !isGet && !challengeWrite && !logging && !library && !dayChallenge && !notices) return json({ error: 'not_found' }, 404);
   const allow = library?.allow ?? logging?.allow ?? challengeWrite?.allow ?? notices?.allow
-    ?? (settings ? 'GET, PUT' : dayChallenge ? 'GET, POST' : challengeId ? 'GET, DELETE' : isPost ? 'POST' : 'GET');
+    ?? (reports ? 'GET, POST' : settings ? 'GET, PUT' : dayChallenge ? 'GET, POST' : challengeId ? 'GET, DELETE' : isPost ? 'POST' : 'GET');
   if (!allow.split(', ').includes(request.method)) return json({ error: 'method_not_allowed' }, 405, allow);
 
   const token = options.botToken?.trim();
@@ -137,6 +139,13 @@ export async function handleMiniAppRequest(request: Request, options: MiniAppOpt
     const user = id ? await findById(options.db, id) : null;
     if (!user) return json({ error: 'invalid_session' }, 401);
 
+    if (reports) {
+      const body = request.method==='POST' ? await readBody(request,maxFormRequestBytes) : null;
+      if (request.method==='POST' && !body) return json({error:'invalid_field'},400);
+      const bot = options.botUsername ?? (body?.['action']==='connect' ? (await options.telegram?.getMe())?.username : undefined);
+      const result = await reportSettings(options.db,Number(reports[1]),user.id,body,bot);
+      return json(result.data,result.status);
+    }
     if (settings) {
       const result = request.method === 'GET' ? await readerSettings(options.db, user.id)
         : await saveSettings(options.db, user.id, await readBody(request, maxFormRequestBytes));

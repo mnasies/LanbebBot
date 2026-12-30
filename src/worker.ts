@@ -1,3 +1,4 @@
+import { deliverGroupReports } from './bot/group-reports';
 import { deliverReadingReminders } from './bot/reading-reminders';
 // Cloudflare Worker webhook entrypoint for Lanbeb Bot (uses D1 + grammY cloudflare-mod).
 import { Api, BotError, webhookCallback, type BotConfig } from 'grammy';
@@ -33,6 +34,8 @@ export default {
     const db = createD1Db(env.DB);
     const now = new Date(controller.scheduledTime);
     await Promise.all([
+      env.MINI_APP_ENABLED === "true" && env.MINI_APP_URL && env.BOT_TOKEN
+        ? deliverGroupReports(db,new Api(env.BOT_TOKEN),now) : undefined,
       env.MINI_APP_ENABLED === 'true' && env.MINI_APP_URL && env.BOT_TOKEN
         ? deliverReadingReminders(db, new Api(env.BOT_TOKEN), env.MINI_APP_URL, now) : undefined,
       env.MINI_APP_FINALIZED_DAYS === 'true' ? finalizeDueReadingDays(db, now) : undefined,
