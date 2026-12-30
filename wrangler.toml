@@ -2,6 +2,11 @@ name = "lanbeb-bot"
 main = "src/worker.ts"
 compatibility_date = "2025-01-01"
 
+[vars]
+MINI_APP_ENABLED = "true"
+MINI_APP_FINALIZED_DAYS = "true"
+MINI_APP_URL = "https://lanbeb-bot.mnasies.workers.dev/app/"
+
 [triggers]
 crons = ["*/5 * * * *"]
 
@@ -13,5 +18,5 @@ run_worker_first = true
 [[d1_databases]]
 binding = "DB"
 database_name = "lanbeb-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "497ff18b-bd97-43e4-ba1e-b0a8edd2c9fd"
 migrations_dir = "migrations"
