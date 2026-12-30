@@ -1,6 +1,6 @@
 {
   "name": "lanbeb-bot",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Telegram bot for reading challenges with penalty tracking",
   "type": "module",
   "scripts": {
