@@ -9,7 +9,7 @@ import { backToMenuKeyboard, ownerReviewKeyboard } from './keyboards';
 export type TelegramJoinApi = Pick<Api, 'sendMessage' | 'getMe'>;
 
 export async function notifyJoinRequest(
-  api: Pick<TelegramJoinApi, 'sendMessage'>,
+  api: TelegramJoinApi,
   db: DbClient,
   applicant: User,
   request: Extract<JoinRequestResult, { ok: true }>, miniAppUrl?: string
@@ -17,10 +17,14 @@ export async function notifyJoinRequest(
   try {
     const owner = await findById(db, request.challenge.owner_id);
     if (!owner || owner.telegram_id === applicant.telegram_id) return;
+    const username = miniAppUrl ? (await api.getMe().catch(()=>undefined))?.username : undefined;
+    const profile = username ? `https://t.me/${username}?startapp=profile_${applicant.id}` : undefined;
+    const keyboard = miniAppUrl ? new InlineKeyboard().webApp('Open Lanbeb', miniAppUrl) : ownerReviewKeyboard(request.membership.id);
+    if (profile) keyboard.row().url('Reader profile',profile);
     await api.sendMessage(
       owner.telegram_id,
-      formatOwnerJoinNotification(request.challenge.name, applicant, request.commitments),
-      { parse_mode: 'Markdown', reply_markup: miniAppUrl ? new InlineKeyboard().webApp('Open Lanbeb', miniAppUrl) : ownerReviewKeyboard(request.membership.id) }
+      formatOwnerJoinNotification(request.challenge.name, applicant, request.commitments,profile),
+      { parse_mode: 'Markdown', reply_markup: keyboard }
     );
   } catch {
     console.error('[Lanbeb] Failed to notify challenge owner.');

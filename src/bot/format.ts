@@ -178,13 +178,16 @@ export function formatCommitmentsReview(
 export function formatOwnerJoinNotification(
   challengeName: string,
   applicant: User | null,
-  commitments: Commitment[]
+  commitments: Commitment[],
+  profileUrl?: string
 ): string {
+  const label = escapeMarkdown(formatUserLabel(applicant));
+  const reader = profileUrl && !label.includes(']') ? `[${label}](${profileUrl})` : label;
   const totalPagesPerDay = commitments.reduce((sum, c) => sum + c.pages_per_day, 0);
   return (
     `🔔 *New Join Request*\n\n` +
     `*Challenge:* ${escapeMarkdown(challengeName)}\n` +
-    `*Applicant:* ${escapeMarkdown(formatUserLabel(applicant))}\n` +
+    `*Applicant:* ${reader}\n` +
     `*Commitment (${commitments.length} book(s), ${totalPagesPerDay} pages/day):*\n` +
     `${formatStoredCommitments(commitments)}`
   );

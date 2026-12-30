@@ -540,9 +540,8 @@ export function showChallenges(token: string, account: MiniAppAccount, applySett
     const identity = element('div', 'profile-identity');
     const name = account.settings?.displayName || [account.firstName, account.lastName].filter(Boolean).join(' ');
     identity.append(button(name,()=>showReader(account.id,showProfile),'history-book-link'));
-    if (account.username) identity.append(element('span', undefined, `@${account.username}`));
+    if (account.username) identity.append(button(`@${account.username}`,()=>showReader(account.id,showProfile),'history-book-link'));
     const overview = element('div', 'profile-overview');
-    identity.append(button('Reader profile', () => showReader(account.id, showProfile), 'history-book-link'));
     overview.append(identity, button('My balances', showBalances, 'secondary-button'));
     panel.querySelector('.page-heading')!.append(overview);
   }
