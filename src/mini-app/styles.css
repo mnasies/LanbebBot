@@ -201,7 +201,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .today-date { grid-column: 1 / -1; font: 600 0.78rem/1.4 var(--mono); color: var(--marker); }
 .today-heading .notice-link { grid-area: 1 / 2; color: var(--mast-text); border-color: #bc95aa; background: transparent; }
 .today-heading .notice-link:focus-visible { outline-color: var(--marker); }
-.start-reading { padding-block: 1rem; border-bottom: 1px solid var(--line); }
+.start-reading { margin-top: 1rem; padding: clamp(1rem, 4vw, 1.5rem); }
 .start-reading h3, .today-challenge > h3 { font: bold 1.35rem/1.25 var(--serif); }
 .start-reading .form-actions { margin-top: 0.8rem; }
 .notice-link { font-size: 0.82rem; }
